@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from rootcause.agents.state import IncidentState
 from rootcause.core.config import get_settings
+from rootcause.rag.excerpt import make_excerpt
 
 log = logging.getLogger(__name__)
 
@@ -64,17 +65,63 @@ class RCAOutput(BaseModel):
         return values
 
 
+# A source line shorter than this is too generic to vouch for a claim that
+# contains it: "ok", "}" or "ERROR" appear inside almost any fabricated sentence.
+MIN_SOURCE_CHARS_FOR_CONTAINMENT = 12
+# Evidence with fewer letters/digits than this ("", "-", "n/a") says nothing.
+MIN_EVIDENCE_ALNUM = 3
+
+
+def _normalize(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
 def _evidence_grounded(evidence: str, source_lines: list[str]) -> bool:
-    ev = evidence.lower().strip()
-    if not ev:
-        return True
+    """True if ``evidence`` matches real source text.
+
+    Blank or near-empty evidence is never grounded, and blank source lines are
+    ignored. Before this, an empty line (from blank log lines, or from missing
+    logs, since ``"".split("\\n") == [""]``) is a substring of every string, so
+    any fabricated evidence passed.
+    """
+    ev = _normalize(evidence)
+    if sum(c.isalnum() for c in ev) < MIN_EVIDENCE_ALNUM:
+        return False
     for line in source_lines:
-        line_l = line.lower()
-        if ev in line_l or line_l in ev:
+        line_n = _normalize(line)
+        if not line_n:
+            continue
+        if ev in line_n:
             return True
-        if difflib.SequenceMatcher(None, ev, line_l).ratio() >= GROUNDING_MATCH_THRESHOLD:
+        if len(line_n) >= MIN_SOURCE_CHARS_FOR_CONTAINMENT and line_n in ev:
+            return True
+        if difflib.SequenceMatcher(None, ev, line_n).ratio() >= GROUNDING_MATCH_THRESHOLD:
             return True
     return False
+
+
+def _grounding_sources(state: IncidentState, docs: list[dict]) -> list[str]:
+    """Every piece of real input the model was shown, as non-blank lines.
+
+    Covers the incident fields, logs, metrics, the dependency graph and the
+    retrieved documents. Derived text such as triage key_signals is left out
+    because it is model output, not evidence.
+    """
+    lines: list[str] = []
+    for field in ("title", "description", "logs"):
+        text = state.get(field)
+        if text:
+            lines.extend(str(text).splitlines())
+    for key, value in (state.get("metrics") or {}).items():
+        lines.append(f"{key}: {value}")
+    service = state.get("service") or ""
+    graph = state.get("service_graph") or {}
+    for dep in graph.get("depends_on") or []:
+        lines.append(f"{service} depends on {dep['name']} ({dep.get('dep_type', '')})")
+    for caller in graph.get("depended_on_by") or []:
+        lines.append(f"{caller['name']} depends on {service}")
+    lines.extend(d.get("excerpt", "") for d in docs)
+    return [line for line in lines if line.strip()]
 
 
 def _filter_grounded(root_causes: list[RootCauseItem], source_lines: list[str]) -> list[RootCauseItem]:
@@ -100,7 +147,7 @@ def _format_docs(docs: list[dict]) -> str:
     lines = []
     for i, d in enumerate(docs, 1):
         lines.append(f"[{i}] {d['doc_id']} — {d['title']} (source: {d['source']})")
-        lines.append(d["excerpt"][:800])
+        lines.append(make_excerpt(d["excerpt"]))
         lines.append("")
     return "\n".join(lines)
 
@@ -195,8 +242,7 @@ def rca_node(state: IncidentState) -> dict:
             log.warning("RCA generation failed, retrying once with a concise instruction: %s", first_exc)
             result = _invoke_rca(llm, incident_text, retry=True)
 
-        source_lines = (state.get("logs") or "").split("\n") + [d["excerpt"] for d in docs]
-        grounded_root_causes = _filter_grounded(result.root_causes, source_lines)
+        grounded_root_causes = _filter_grounded(result.root_causes, _grounding_sources(state, docs))
 
         runbooks_referenced = [
             d["doc_id"] for d in docs if d.get("source") == "runbook"

@@ -75,6 +75,9 @@ class HybridRetriever:
         self._use_vectors = False
         self._cohere_api_key: str = ""
         self._initialized = False
+        # Counts queries whose vector leg failed and fell back to BM25-only, so
+        # evals and monitoring can tell "hybrid" results from silent fallbacks.
+        self.vector_failures = 0
 
     def _init(self) -> None:
         if self._initialized:
@@ -95,7 +98,10 @@ class HybridRetriever:
 
             settings = get_settings()
             if not settings.qdrant_url or not settings.cohere_api_key:
-                log.info("Qdrant URL or Cohere key missing — using BM25 only")
+                log.warning(
+                    "Vector search disabled: QDRANT_URL or COHERE_API_KEY is not set. "
+                    "Retrieval is BM25-only."
+                )
                 return
 
             self._cohere_api_key = settings.cohere_api_key
@@ -112,7 +118,7 @@ class HybridRetriever:
                     api_key=self._cohere_api_key,
                 )
                 if embeddings is None:
-                    log.warning("Cohere embedding failed — using BM25 only")
+                    log.error("Vector search disabled: Cohere embedding of the corpus failed. Retrieval is BM25-only.")
                     return
 
                 dim = len(embeddings[0])
@@ -136,8 +142,8 @@ class HybridRetriever:
             self._qdrant_sync = client
             self._use_vectors = True
 
-        except Exception as exc:
-            log.warning("Vector search unavailable, using BM25 only: %s", exc)
+        except Exception:
+            log.exception("Vector search disabled: Qdrant setup failed. Retrieval is BM25-only.")
             self._use_vectors = False
 
     def retrieve(self, query: str, top_k: int = 5) -> list[RetrievalResult]:
@@ -149,20 +155,10 @@ class HybridRetriever:
         rankings: list[list[int]] = [bm25_ranking]
 
         if self._use_vectors and self._cohere_api_key and hasattr(self, "_qdrant_sync"):
-            try:
-                query_vec = _cohere_embed([query], api_key=self._cohere_api_key, input_type="search_query")
-                if query_vec:
-                    hits = self._qdrant_sync.search(
-                        collection_name=self._qdrant_collection,
-                        query_vector=query_vec[0],
-                        limit=top_k * 2,
-                    )
-                    vec_ranking = [h.id for h in hits if isinstance(h.id, int)]
-                    if vec_ranking:
-                        rankings.append(vec_ranking)
-                        log.info("Vector search returned %d results for RRF fusion", len(vec_ranking))
-            except Exception as exc:
-                log.debug("Vector query failed: %s", exc)
+            vec_ranking = self._vector_ranking(query, limit=top_k * 2)
+            if vec_ranking:
+                rankings.append(vec_ranking)
+                log.info("Vector search returned %d results for RRF fusion", len(vec_ranking))
 
         fused = _rrf(rankings)
 
@@ -182,6 +178,31 @@ class HybridRetriever:
                 )
             )
         return results
+
+    def _vector_ranking(self, query: str, limit: int) -> list[int]:
+        """Return corpus indices ranked by vector similarity, or [] on failure.
+
+        Failures are logged at ERROR and counted. They used to be logged at
+        DEBUG, which hid that the removed ``QdrantClient.search()`` call had
+        been failing on every query.
+        """
+        try:
+            query_vec = _cohere_embed([query], api_key=self._cohere_api_key, input_type="search_query")
+            if not query_vec:
+                self.vector_failures += 1
+                log.error("Vector query failed: Cohere query embedding failed. This query is BM25-only.")
+                return []
+            response = self._qdrant_sync.query_points(
+                collection_name=self._qdrant_collection,
+                query=query_vec[0],
+                limit=limit,
+                with_payload=False,
+            )
+            return [p.id for p in response.points if isinstance(p.id, int)]
+        except Exception:
+            self.vector_failures += 1
+            log.exception("Vector query failed: Qdrant query_points raised. This query is BM25-only.")
+            return []
 
     def rerank(self, query: str, results: list[RetrievalResult], cohere_api_key: str, top_k: int = 5) -> list[RetrievalResult]:
         if not cohere_api_key or not results:

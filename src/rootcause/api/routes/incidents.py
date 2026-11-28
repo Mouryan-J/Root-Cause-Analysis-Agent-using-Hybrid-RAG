@@ -49,12 +49,41 @@ def _incident_to_result(incident: Incident) -> AnalysisResult:
     )
 
 
+def _cache_key(incident_id: uuid.UUID) -> str:
+    return f"incident:{incident_id}"
+
+
+async def _cache_get(incident_id: uuid.UUID) -> AnalysisResult | None:
+    """Best-effort cache read: any Redis error means "not cached"."""
+    redis = get_redis()
+    if not redis:
+        return None
+    try:
+        cached = await redis.get(_cache_key(incident_id))
+    except Exception as exc:
+        logger.warning("redis_cache_read_failed", incident_id=str(incident_id), error=str(exc))
+        return None
+    return AnalysisResult.model_validate_json(cached) if cached else None
+
+
+async def _cache_put(result: AnalysisResult) -> None:
+    """Best-effort cache write: a Redis error must never fail the request or the analysis."""
+    redis = get_redis()
+    if not redis:
+        return
+    try:
+        await redis.setex(_cache_key(result.incident_id), _CACHE_TTL, result.model_dump_json())
+    except Exception as exc:
+        logger.warning("redis_cache_write_failed", incident_id=str(result.incident_id), error=str(exc))
+
+
 async def _run_and_store(incident_id: uuid.UUID, request: IncidentRequest) -> None:
     async with get_session() as session:
         incident = await session.get(Incident, incident_id)
         if incident:
             incident.status = AnalysisStatus.processing
 
+    result: AnalysisResult | None = None
     try:
         final = await run_analysis(
             incident_id=incident_id,
@@ -76,19 +105,9 @@ async def _run_and_store(incident_id: uuid.UUID, request: IncidentRequest) -> No
                 incident.summary = final.get("summary") or ""
                 incident.runbooks_referenced = final.get("runbooks_referenced") or []
                 incident.model_used = final.get("model_used") or ""
+                result = _incident_to_result(incident)
 
         logger.info("analysis_stored", incident_id=str(incident_id))
-
-        # Cache the completed result
-        redis = get_redis()
-        if redis:
-            async with get_session() as session:
-                incident = await session.get(Incident, incident_id)
-                if incident:
-                    result = _incident_to_result(incident)
-                    await redis.setex(
-                        f"incident:{incident_id}", _CACHE_TTL, result.model_dump_json()
-                    )
 
     except Exception as exc:
         logger.error("analysis_failed", incident_id=str(incident_id), error=str(exc))
@@ -97,6 +116,11 @@ async def _run_and_store(incident_id: uuid.UUID, request: IncidentRequest) -> No
             if incident:
                 incident.status = AnalysisStatus.failed
                 incident.completed_at = datetime.now(UTC)
+        return
+
+    # Outside the try: a cache error must not turn a stored analysis into "failed".
+    if result is not None:
+        await _cache_put(result)
 
 
 @router.get("/", response_model=list[IncidentListItem], dependencies=[Depends(require_api_key)])
@@ -160,12 +184,10 @@ async def analyze_incident(
 
 @router.get("/{incident_id}", response_model=AnalysisResult, dependencies=[Depends(require_api_key)])
 async def get_incident(incident_id: uuid.UUID) -> AnalysisResult:
-    # Try Redis cache first for completed/failed results
-    redis = get_redis()
-    if redis:
-        cached = await redis.get(f"incident:{incident_id}")
-        if cached:
-            return AnalysisResult.model_validate_json(cached)
+    # Try the Redis cache first for completed/failed results
+    cached = await _cache_get(incident_id)
+    if cached:
+        return cached
 
     async with get_session() as session:
         incident = await session.get(Incident, incident_id)
@@ -176,7 +198,7 @@ async def get_incident(incident_id: uuid.UUID) -> AnalysisResult:
     result = _incident_to_result(incident)
 
     # Cache once terminal
-    if redis and incident.status in (AnalysisStatus.complete, AnalysisStatus.failed):
-        await redis.setex(f"incident:{incident_id}", _CACHE_TTL, result.model_dump_json())
+    if incident.status in (AnalysisStatus.complete, AnalysisStatus.failed):
+        await _cache_put(result)
 
     return result

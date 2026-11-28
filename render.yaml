@@ -42,7 +42,11 @@ services:
         sync: false
       - key: LANGFUSE_SECRET_KEY
         sync: false
+      # Required when APP_ENV=production: the API refuses to start unless
+      # API_SECRET_KEY is 32+ characters and CORS_ORIGINS lists the frontend origin.
       - key: API_SECRET_KEY
+        sync: false
+      - key: CORS_ORIGINS
         sync: false
 
       # Optional external services (Qdrant Cloud, Neo4j Aura)

@@ -24,22 +24,24 @@ A multi-agent AI system that investigates production incidents and produces rank
 - **Incident history**: browse all past incidents with severity, status, and relative timestamps
 - **LLM observability**: every agent call traced in Langfuse with token counts and cost per incident
 - **Redis caching**: completed analyses cached for 30 minutes, eliminating repeat DB hits
-- **CI/CD**: GitHub Actions runs ruff lint and 27 pytest unit tests on every push
+- **CI/CD**: GitHub Actions runs ruff lint, the unit tests, and API integration tests against a real PostgreSQL on every push
 
 ---
 
 ## Retrieval Evaluation
 
+> **Correction:** this table's second column used to be labelled "Hybrid (BM25 + Qdrant + Cohere)", but vector search was never part of it. The retriever called `QdrantClient.search()`, which `qdrant-client` 1.18.0 (the version pinned in `uv.lock` when these numbers were measured) no longer has. The error was logged only at DEBUG level, so every query fell back to BM25 without warning. The column really measures **BM25 + Cohere rerank**. The vector call is now fixed and its failures are logged as errors. No raw result file was committed for this table; the rebuilt evaluation will re-measure retrieval with its raw results committed.
+
 Evaluated on 50 queries across database, cache, and infrastructure categories with ground-truth runbook mappings.
 
-| Metric | BM25-only | Hybrid (BM25 + Qdrant + Cohere) | Improvement |
+| Metric | BM25-only | BM25 + Cohere rerank (vector search was not running) | Difference |
 |---|---|---|---|
-| Recall@1 | 84.0% | 96.0% | **+12.0%** |
-| Recall@3 | 92.0% | 98.0% | **+6.0%** |
+| Recall@1 | 84.0% | 96.0% | +12.0% |
+| Recall@3 | 92.0% | 98.0% | +6.0% |
 | Recall@5 | 98.0% | 98.0% | +0.0% |
-| MRR | 89.5% | 97.0% | **+7.5%** |
+| MRR | 89.5% | 97.0% | +7.5% |
 
-Hybrid retrieval surfaces the correct runbook as the **top result 96% of the time**, compared to 84% for BM25 alone.
+Reranking put the correct runbook first 96% of the time, compared to 84% for BM25 alone. These queries reuse their target runbook's own wording, so they are an easy test.
 
 > Run `uv run python scripts/run_eval.py` to reproduce.
 
@@ -150,7 +152,7 @@ flowchart TD
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 15, Tailwind CSS, deployed on Vercel |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4, deployed on Vercel |
 | Backend | Python 3.12, FastAPI, deployed on Render |
 | AI orchestration | LangGraph (supervisor/worker multi-agent) |
 | LLM | Claude Haiku via Anthropic API |
@@ -187,14 +189,16 @@ rootcause/
 │   └── run_rca_eval.py  # RCA reasoning benchmark (bare LLM vs full pipeline, LLM-judged)
 ├── docs/
 │   └── evaluation.md    # RCA reasoning eval methodology, results, worked failure cases
-└── tests/unit/          # 27 unit tests (config, security, RAG, RCA parsing, grounding filter, retry/fallback logic)
+└── tests/
+    ├── unit/            # config, auth + CORS, retrieval, excerpts, RCA parsing/grounding/retry, Redis fallback
+    └── integration/     # API tests: mocked DBs, and against a real PostgreSQL
 ```
 
 ---
 
 ## Running locally
 
-**Prerequisites:** Python 3.12+, [uv](https://github.com/astral-sh/uv), Node.js 20+
+**Prerequisites:** Python 3.12+, [uv](https://github.com/astral-sh/uv), Node.js 20+, Docker (for PostgreSQL and the integration tests)
 
 ```bash
 # Clone
@@ -202,7 +206,7 @@ git clone https://github.com/Mouryan-J/RootCause.git
 cd RootCause
 
 # Backend
-cp .env.example .env          # fill in API keys
+cp .env.example .env          # fill in API keys; never commit .env
 uv sync --extra dev
 uv run python -m rootcause.main
 
@@ -212,24 +216,48 @@ npm install
 npm run dev
 ```
 
-**Required env vars** (see `.env.example`):
+**Environment variables** (each one is explained in `.env.example`):
 
+| Variable | Used for |
+|---|---|
+| `ANTHROPIC_API_KEY` | RCA agent (Claude Haiku). Required |
+| `OPENAI_API_KEY` | Triage, remediation and the eval judge (gpt-4o-mini). Required |
+| `COHERE_API_KEY` | Embeddings and reranking. Without it, retrieval is BM25-only |
+| `DATABASE_URL` | PostgreSQL, `postgresql+asyncpg://...`. Required |
+| `QDRANT_URL`, `QDRANT_API_KEY` | Vector search. Local Docker: `http://localhost:6333`, no key. The app ignores `QDRANT_HOST`/`QDRANT_PORT` |
+| `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Service dependency graph |
+| `APP_ENV` | `development` locally. Any other value turns on the two checks below |
+| `API_SECRET_KEY` | Bearer token for `/incidents` and `/graph`. May be empty only in development; otherwise it must be 32+ characters or the server refuses to start |
+| `CORS_ORIGINS` | Browser origins allowed to call the API. Defaults to `http://localhost:3000`; `*` is rejected outside development |
+
+When `API_SECRET_KEY` is set, build the frontend with `NEXT_PUBLIC_AUTH_REQUIRED=true` so it asks for the key.
+
+### With Docker Compose
+
+The `api` container runs with `APP_ENV=production`, so `.env` needs `API_SECRET_KEY` (32+ characters) and `NEO4J_LOCAL_PASSWORD` (16+ characters, used for the local Neo4j container). Then:
+
+```bash
+docker compose up --build
 ```
-ANTHROPIC_API_KEY=...
-DATABASE_URL=postgresql+asyncpg://...
-QDRANT_URL=https://xxx.qdrant.io:6333
-QDRANT_API_KEY=...
-COHERE_API_KEY=...
-```
+
+All ports are bound to `127.0.0.1`, so the databases are not reachable from other machines.
 
 ---
 
 ## Running tests
 
 ```bash
-uv run pytest tests/unit/ -v
+uv run pytest tests/ -v
 uv run ruff check src/ tests/
 ```
 
-27 unit tests covering config, security, RAG retrieval, and RCA agent parsing/grounding/retry logic.
+Tests never use real API keys: `tests/conftest.py` blanks every credential so nothing calls a paid API.
+
+The real-PostgreSQL integration tests (`tests/integration/test_postgres.py`) are skipped unless `TEST_DATABASE_URL` is set. CI always sets it. To run them locally:
+
+```bash
+docker run -d --name rootcause-test-pg -e POSTGRES_HOST_AUTH_METHOD=trust \
+  -e POSTGRES_DB=rootcause_test -p 127.0.0.1:55432:5432 postgres:16-alpine
+TEST_DATABASE_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/rootcause_test uv run pytest tests/ -v
+```
 

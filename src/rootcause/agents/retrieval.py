@@ -11,6 +11,7 @@ import logging
 from rootcause.agents.state import IncidentState
 from rootcause.core.config import get_settings
 from rootcause.db.neo4j_client import get_service_dependencies
+from rootcause.rag.excerpt import make_excerpt
 from rootcause.rag.retriever import get_retriever
 
 log = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ def retrieval_node(state: IncidentState) -> dict:
                 "title": r.title,
                 "source": r.source,
                 "score": round(r.score, 4),
-                "excerpt": r.content[:1200],
+                "excerpt": make_excerpt(r.content),
             }
             for r in results
         ]

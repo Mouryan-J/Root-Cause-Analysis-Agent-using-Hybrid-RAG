@@ -1,6 +1,7 @@
 """
-Integration tests for the FastAPI app using TestClient.
-Databases are mocked so no live connections are required.
+API tests for the FastAPI app using TestClient, with databases mocked.
+
+The real-Postgres tests are in test_postgres.py.
 """
 import uuid
 from datetime import UTC, datetime
@@ -12,17 +13,17 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture()
 def client():
-    """Create a TestClient with all DB dependencies mocked."""
+    """Create a TestClient with all DB dependencies mocked.
+
+    The patches target rootcause.api.app, where the lifespan looks the
+    functions up. Patching rootcause.db.* (as before) had no effect, so the
+    lifespan tried to reach a real Postgres and every test here errored.
+    """
     with (
-        patch("rootcause.db.postgres.init_postgres", new_callable=AsyncMock),
-        patch("rootcause.db.postgres.close_postgres", new_callable=AsyncMock),
-        patch("rootcause.db.redis_client.init_redis", new_callable=AsyncMock),
-        patch("rootcause.db.redis_client.close_redis", new_callable=AsyncMock),
-        patch("rootcause.db.qdrant_client.init_qdrant", new_callable=AsyncMock),
-        patch("rootcause.db.qdrant_client.close_qdrant", new_callable=AsyncMock),
-        patch("rootcause.db.neo4j_client.init_neo4j", new_callable=AsyncMock),
-        patch("rootcause.db.neo4j_client.close_neo4j", new_callable=AsyncMock),
-        patch("rootcause.core.telemetry.init_otel"),
+        patch("rootcause.api.app.init_postgres", new_callable=AsyncMock),
+        patch("rootcause.api.app.close_postgres", new_callable=AsyncMock),
+        patch("rootcause.api.app._OPTIONAL_DBS", []),
+        patch("rootcause.api.app.init_otel"),
     ):
         from rootcause.api.app import create_app
         app = create_app()
@@ -78,8 +79,11 @@ def test_analyze_accepts_valid_request(client):
             "description": "Database is not responding",
             "service": "payment-service",
             "severity": "critical",
+            "started_at": datetime.now(UTC).isoformat(),
         })
-        assert resp.status_code in (202, 422, 500)
+        assert resp.status_code == 202
+        assert resp.json()["status"] == "queued"
+        mock_session.add.assert_called_once()
 
 
 def test_get_incident_returns_404_for_unknown(client):
@@ -93,7 +97,7 @@ def test_get_incident_returns_404_for_unknown(client):
     with (
         patch("rootcause.core.security.get_settings") as sec_mock,
         patch("rootcause.api.routes.incidents.get_session") as sess_mock,
-        patch("rootcause.db.redis_client.get_redis", return_value=None),
+        patch("rootcause.api.routes.incidents.get_redis", return_value=None),
     ):
         sec_mock.return_value.api_secret_key = ""
         sess_mock.return_value = mock_session

@@ -3,10 +3,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from rootcause.api.routes import graph, health, incidents
 from rootcause.core.config import get_settings
 from rootcause.core.logging import configure_logging, get_logger
+from rootcause.core.security import validate_security_settings
 from rootcause.core.telemetry import init_otel
 from rootcause.db import (
     close_neo4j,
@@ -59,6 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    validate_security_settings(settings)
 
     app = FastAPI(
         title="RootCause",
@@ -87,20 +90,16 @@ def create_app() -> FastAPI:
         )
         return response
 
-    @app.middleware("http")
-    async def cors_middleware(request: Request, call_next) -> Response:
-        if request.method == "OPTIONS":
-            return Response(
-                status_code=200,
-                headers={
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS, PATCH",
-                    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-                },
-            )
-        response = await call_next(request)
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        return response
+    # Only the configured frontend origin(s) may call the API from a browser.
+    # Added last, so it wraps everything and answers preflight requests first.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["X-Request-ID"],
+        allow_credentials=False,
+    )
 
     app.include_router(health.router)
     app.include_router(incidents.router)

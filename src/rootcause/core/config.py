@@ -53,15 +53,28 @@ class Settings(BaseSettings):
     model_agents: str = Field(default="gpt-4o-mini")
     model_rca: str = Field(default="claude-haiku-4-5-20251001")
 
-    # CORS — comma-separated list of allowed origins in production
-    cors_origins: str = Field(default="*", description="Comma-separated allowed origins, or * for all")
+    # CORS: comma-separated browser origins allowed to call the API.
+    # "*" is only accepted when APP_ENV=development.
+    cors_origins: str = Field(
+        default="http://localhost:3000,http://127.0.0.1:3000",
+        description="Comma-separated allowed browser origins",
+    )
 
-    # Authentication — leave empty to disable (development default)
-    api_secret_key: str = Field(default="", description="Bearer token required on /incidents/* routes")
+    # Authentication: may be empty only when APP_ENV=development.
+    api_secret_key: str = Field(default="", description="Bearer token required on /incidents/* and /graph/* routes")
 
     # Application
     app_env: str = Field(default="development")
     log_level: str = Field(default="INFO")
+
+    @property
+    def is_local_dev(self) -> bool:
+        """Only local development may run without auth or with a wildcard CORS origin."""
+        return self.app_env.strip().lower() == "development"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache

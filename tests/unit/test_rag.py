@@ -88,6 +88,96 @@ def test_rerank_drops_results_below_min_score(monkeypatch):
     assert [r.doc_id for r in reranked] == ["D0", "D2"]
 
 
+def _retriever_with_fake_vectors(monkeypatch, qdrant_client):
+    """A retriever over 3 tiny docs whose vector leg uses ``qdrant_client``."""
+    from rootcause.rag.loader import Document
+
+    docs = [
+        Document(doc_id="RB-001", title="Postgres", content="postgres connection pool exhausted", source="runbook"),
+        Document(doc_id="RB-002", title="Redis", content="redis memory eviction", source="runbook"),
+        Document(doc_id="RB-003", title="DNS", content="dns resolution failures", source="runbook"),
+    ]
+    monkeypatch.setattr("rootcause.rag.retriever.load_corpus", lambda: docs)
+    monkeypatch.setattr(
+        "rootcause.core.config.get_settings",
+        lambda: types.SimpleNamespace(qdrant_url="", cohere_api_key=""),
+    )
+    monkeypatch.setattr("rootcause.rag.retriever._cohere_embed", lambda texts, api_key, input_type="": [[0.1, 0.2]])
+    retriever = HybridRetriever()
+    retriever._init()
+    retriever._use_vectors = True
+    retriever._cohere_api_key = "fake-key"
+    retriever._qdrant_sync = qdrant_client
+    return retriever
+
+
+class _FakeQdrant:
+    """Mimics qdrant-client >= 1.16: query_points() exists, search() does not."""
+
+    def __init__(self, ids):
+        self._ids = ids
+        self.calls = []
+
+    def query_points(self, collection_name, query, limit, with_payload):
+        self.calls.append({"collection_name": collection_name, "query": query, "limit": limit})
+        return types.SimpleNamespace(points=[types.SimpleNamespace(id=i, score=1.0) for i in self._ids])
+
+
+def test_retrieve_fuses_vector_hits_via_query_points(monkeypatch):
+    fake = _FakeQdrant(ids=[2])  # vectors say RB-003, which BM25 ranks last
+    retriever = _retriever_with_fake_vectors(monkeypatch, fake)
+
+    results = retriever.retrieve("postgres connection", top_k=3)
+
+    assert len(fake.calls) == 1
+    assert fake.calls[0]["query"] == [0.1, 0.2]
+    assert retriever.vector_failures == 0
+    # BM25 alone ranks RB-001, RB-002, RB-003. RRF adds the vector ranking,
+    # which lifts RB-003 from last to first: proof the vector leg is fused.
+    assert [r.doc_id for r in results] == ["RB-003", "RB-001", "RB-002"]
+
+
+def test_vector_failure_is_logged_at_error_and_counted(monkeypatch, caplog):
+    # A client with no query_points, like the removed search() call: every
+    # query used to fail silently at DEBUG level.
+    retriever = _retriever_with_fake_vectors(monkeypatch, object())
+
+    with caplog.at_level("DEBUG", logger="rootcause.rag.retriever"):
+        results = retriever.retrieve("postgres connection", top_k=2)
+
+    assert results and results[0].doc_id == "RB-001"  # still serves BM25 results
+    assert retriever.vector_failures == 1
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert errors and "BM25-only" in errors[0].getMessage()
+
+
+def test_failed_query_embedding_is_logged_at_error(monkeypatch, caplog):
+    retriever = _retriever_with_fake_vectors(monkeypatch, _FakeQdrant(ids=[0]))
+    monkeypatch.setattr("rootcause.rag.retriever._cohere_embed", lambda texts, api_key, input_type="": None)
+
+    with caplog.at_level("DEBUG", logger="rootcause.rag.retriever"):
+        retriever.retrieve("postgres", top_k=2)
+
+    assert retriever.vector_failures == 1
+    assert any(r.levelname == "ERROR" for r in caplog.records)
+
+
+def test_missing_vector_config_is_a_warning_not_info(monkeypatch, caplog):
+    from rootcause.rag.loader import Document
+
+    monkeypatch.setattr(
+        "rootcause.rag.retriever.load_corpus",
+        lambda: [Document(doc_id="RB-001", title="t", content="c", source="runbook")],
+    )
+    monkeypatch.setattr(
+        "rootcause.core.config.get_settings",
+        lambda: types.SimpleNamespace(qdrant_url="", cohere_api_key=""),
+    )
+    with caplog.at_level("DEBUG", logger="rootcause.rag.retriever"):
+        HybridRetriever()._init()
+    assert any(r.levelname == "WARNING" and "BM25-only" in r.getMessage() for r in caplog.records)
+
+
 def test_rerank_returns_empty_when_all_below_min_score(monkeypatch):
     monkeypatch.setitem(sys.modules, "cohere", _fake_cohere_module([0.01, 0.02]))
     retriever = HybridRetriever()

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from rootcause.agents.state import IncidentState
 from rootcause.core.config import get_settings
+from rootcause.rag.excerpt import make_excerpt
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ def remediation_node(state: IncidentState) -> dict:
         )
 
         docs_text = "\n\n".join(
-            f"**{d['doc_id']}** — {d['title']}\n{d['excerpt'][:600]}"
+            f"**{d['doc_id']}** — {d['title']}\n{make_excerpt(d['excerpt'])}"
             for d in docs[:4]
         ) or "No runbooks retrieved."
 

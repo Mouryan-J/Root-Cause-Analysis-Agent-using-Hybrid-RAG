@@ -102,6 +102,57 @@ def test_filter_grounded_drops_root_cause_with_no_grounded_evidence():
     assert filtered[0].description == "real cause"
 
 
+def test_blank_source_lines_do_not_ground_fabricated_evidence():
+    """A blank line is a substring of every string, so it used to ground anything."""
+    source_lines = ["checkout-service deploy v3.4.0 rolled out at 14:55", "", "   "]
+    assert not _evidence_grounded("redis cluster failover triggered at 09:00", source_lines)
+
+
+def test_missing_logs_do_not_ground_fabricated_evidence():
+    """Missing logs became [""] via "".split("\\n") and passed everything."""
+    assert not _evidence_grounded("redis cluster failover triggered at 09:00", "".split("\n"))
+
+
+def test_blank_evidence_is_not_grounded():
+    source_lines = ["postgres connections at 180/200"]
+    for evidence in ["", "   ", "-", "n/"]:
+        assert not _evidence_grounded(evidence, source_lines)
+
+
+def test_short_generic_line_does_not_ground_longer_claim():
+    source_lines = ["ERROR", "ok", "}"]
+    assert not _evidence_grounded("ERROR: kafka broker 3 lost leadership for partition 7", source_lines)
+
+
+def test_full_log_line_quoted_inside_evidence_is_grounded():
+    line = "14:02:12 FATAL: remaining connection slots are reserved"
+    assert _evidence_grounded(f"The log shows '{line}' right after the deploy", [line])
+
+
+def test_grounding_sources_include_inputs_graph_and_docs_but_no_blanks():
+    from rootcause.agents.rca import _grounding_sources
+
+    state = {
+        "title": "Checkout 500s",
+        "description": "Checkout returns 500 for 40% of requests.",
+        "logs": "line one\n\nline two\n",
+        "metrics": {"error_rate_pct": 40},
+        "service": "checkout",
+        "service_graph": {
+            "depends_on": [{"name": "postgres", "dep_type": "database"}],
+            "depended_on_by": [{"name": "web", "dep_type": "http"}],
+        },
+        "key_signals": ["model-written signal"],
+    }
+    sources = _grounding_sources(state, [{"excerpt": "# RB-001 runbook text"}])
+    assert all(s.strip() for s in sources)
+    assert "checkout depends on postgres (database)" in sources
+    assert "web depends on checkout" in sources
+    assert "error_rate_pct: 40" in sources
+    assert "# RB-001 runbook text" in sources
+    assert "model-written signal" not in sources
+
+
 class _FakeLLM:
     """Stands in for ChatAnthropic().with_structured_output(RCAOutput) --
     returns each entry in `responses` in order, raising if it's an exception."""
@@ -150,6 +201,62 @@ def test_rca_node_retries_once_then_succeeds(monkeypatch):
     assert "IMPORTANT" in fake_llm.calls[1]  # retry note only on the second call
     assert result["fallback"] is False
     assert result["root_causes"][0]["description"] == "real cause"
+
+
+def test_rca_node_drops_fabricated_cause_when_logs_missing(monkeypatch):
+    """End to end through rca_node: with no logs, fabricated evidence used to
+    survive the filter; evidence quoting the description still must."""
+    result_from_llm = RCAOutput(
+        root_causes=[
+            RootCauseItem(description="made up", confidence=0.9, evidence=["redis cluster failover at 09:00"]),
+            RootCauseItem(
+                description="real",
+                confidence=0.6,
+                evidence=["checkout returns 500 for 40% of requests"],
+            ),
+        ],
+        contributing_factors=[],
+    )
+    rca_module = _patch_llm(monkeypatch, _FakeLLM([result_from_llm]))
+
+    state = {
+        "title": "Checkout 500s",
+        "description": "Checkout returns 500 for 40% of requests since 14:02.",
+        "service": "checkout",
+        "severity": "high",
+        "logs": None,
+        "retrieved_docs": [],
+    }
+    result = rca_module.rca_node(state)
+
+    assert [rc["description"] for rc in result["root_causes"]] == ["real"]
+
+
+def test_rca_node_keeps_evidence_citing_dependency_graph(monkeypatch):
+    result_from_llm = RCAOutput(
+        root_causes=[
+            RootCauseItem(
+                description="lock contention on postgres",
+                confidence=0.8,
+                evidence=["checkout depends on postgres (database)"],
+            )
+        ],
+        contributing_factors=[],
+    )
+    rca_module = _patch_llm(monkeypatch, _FakeLLM([result_from_llm]))
+
+    state = {
+        "title": "t",
+        "description": "lock wait timeout exceeded",
+        "service": "checkout",
+        "severity": "high",
+        "logs": "Lock wait timeout exceeded; try restarting transaction",
+        "retrieved_docs": [],
+        "service_graph": {"depends_on": [{"name": "postgres", "dep_type": "database"}], "depended_on_by": []},
+    }
+    result = rca_module.rca_node(state)
+
+    assert len(result["root_causes"]) == 1
 
 
 def test_rca_node_falls_back_after_retry_also_fails(monkeypatch):

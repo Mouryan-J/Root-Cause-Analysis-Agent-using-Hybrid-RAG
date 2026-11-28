@@ -28,7 +28,6 @@ Usage:
 from __future__ import annotations
 
 import asyncio
-import difflib
 import json
 import logging
 import sys
@@ -41,7 +40,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 from judge import judge_hypothesis
 
 from rootcause.agents.graph import run_analysis
-from rootcause.agents.rca import RETRY_NOTE, RCAOutput
+from rootcause.agents.rca import RETRY_NOTE, RCAOutput, _evidence_grounded
 from rootcause.agents.rca import SYSTEM_PROMPT as RCA_SYSTEM_PROMPT
 from rootcause.core.config import get_settings
 from rootcause.db.neo4j_client import close_neo4j, init_neo4j
@@ -61,7 +60,6 @@ EVAL_V2_PATH = Path("data/eval/rca_eval_v2.jsonl")
 # different research questions (general reasoning vs. graph necessity).
 EVAL_GRAPH_TEST_PATH = Path("data/eval/rca_eval_graph_test.jsonl")
 RESULTS_PATH = Path("data/eval/rca_eval_results.json")
-GROUNDING_MATCH_THRESHOLD = 0.4
 
 
 def load_eval() -> list[dict]:
@@ -184,17 +182,9 @@ async def run_baseline_e(incident: dict) -> dict:
 # ── Grounding / hallucination check ─────────────────────────────────────────
 
 
-def _evidence_grounded(evidence: str, source_lines: list[str]) -> bool:
-    ev = evidence.lower().strip()
-    if not ev:
-        return True
-    for line in source_lines:
-        line_l = line.lower()
-        if ev in line_l or line_l in ev:
-            return True
-        if difflib.SequenceMatcher(None, ev, line_l).ratio() >= GROUNDING_MATCH_THRESHOLD:
-            return True
-    return False
+# _evidence_grounded is imported from the production RCA agent so the eval
+# measures hallucination with exactly the check the app applies. This file
+# used to carry a copy with the same blank-line hole.
 
 
 def hallucination_rate(top_hypothesis: dict, source_lines: list[str]) -> float | None:
