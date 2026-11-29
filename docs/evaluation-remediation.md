@@ -63,7 +63,7 @@ in several benchmark incidents a recent deploy is the tempting wrong answer
 (for P2-INC-001 the answer key lists "roll back catalog-api v5.0.0" as a wrong
 action), so a blanket "rollback first" rule would trade one failure for another.
 
-v2 (adopted) adds, after v1's dev run showed rollbacks of deploys that only a
+v2 (adopted until v3) adds, after v1's dev run showed rollbacks of deploys that only a
 low-confidence alternative blamed:
 
 - **Confirmed vs less likely causes.** The first root cause, and any other at
@@ -73,6 +73,15 @@ low-confidence alternative blamed:
   first apply to confirmed causes only.
 - **No guessed versions.** Name the version to return to only if the incident
   gives it, otherwise "the previous release"; never invent a name or value.
+
+v3 (adopted, current) adds, after v2's test run showed rollbacks of deploys
+that a 0.50-0.60 secondary cause blamed:
+
+- **Only the primary cause may call for a rollback.** The first root cause is
+  marked "(primary)". A change that only another cause blames, even a
+  confirmed one, is never rolled back or reverted; that cause gets a later,
+  targeted step instead. Chosen on dev, confirmed on a new held-out set
+  (below), because the test split had already been used.
 
 Unit tests: `tests/unit/test_remediation.py` (how the prompt is built, its
 bounds and placeholders, and the node's fallback and error paths).
@@ -223,8 +232,65 @@ Phase 4 showed returns the same documents on all 126 dev queries). Source:
   for the 0.50 boundary has to be chosen on dev and confirmed on new held-out
   incidents, not on this split.
 
+## v3: rollback held-out set
+
+The test split could not confirm a fix written in response to it, and dev
+rarely shows the pattern (in 3 of 75 v2 dev runs a non-primary cause at 0.5 or
+above blamed a change; 6 of 75 on test). So v3 was decided on dev and then
+checked once on a new set built for this question.
+
+- **The set.** `data/eval/remediation/heldout_rollback.jsonl`: 16 new incidents
+  in the Phase 2 schema, drafted by a separate agent that did not see the
+  remediation prompt or any result, then validated by `validate_incident`,
+  read by hand and dry-run through the eval code with every API key blanked.
+  New services; 13 tier 2, 2 tier 3, 1 tier 1. In 8 (`deploy_is_distractor`)
+  a recent, plausible deploy or config change is ruled out by the evidence and
+  rolling it back is a wrong action. In 8 (`deploy_is_cause`) the change is
+  the cause and rolling it back is the first key action; two of these also
+  carry a second, wrong change to roll back. The file's hash (`9c578480...`)
+  is in every run's `_meta.incidents_sha256`, so the runs prove which version
+  ran; it was frozen before either run.
+- **Dev check first** (`summary_dev_v2_vs_v3.json`): against v2, wrong
+  rollbacks 2.7% -> 0.0%, runs with a wrong action 25.3% -> 21.3%, key actions
+  covered 0.669 -> 0.651 (-0.018, p = 0.65), Top-1 98.7% -> 100%: no
+  regression. Against the original step, v3's dev runs with a wrong action
+  fell from 44.0% to 21.3% (p = 0.010; `summary_dev_before_vs_v3.json`). Four
+  v3 dev runs first hit the Anthropic account's usage limit; they were set
+  aside (`diagnosis_after_v3_dev_discarded_usage_limit.jsonl`) and rerun on
+  the same code once the limit was raised.
+- **Held-out, v2 then v3, once each** (16 incidents x 3 runs;
+  `summary_heldout_v2_vs_v3*.json`):
+
+| Held-out | v2 | v3 | Difference [95% CI] |
+|---|---|---|---|
+| **All 16:** runs with a wrong rollback | 27.1% | **12.5%** | -14.6 pts [-29.2, -4.2] |
+| All 16: remediation correct | 2.1% | 14.6% | +12.5 pts [+4.2, +22.9] |
+| All 16: correct or partial | 87.5% | 93.8% | +6.2 pts [-2.1, +14.6] |
+| All 16: key actions covered | 0.496 | 0.568 | +0.071 [-0.005, +0.163] |
+| All 16: runs with a wrong action | 33.3% | 25.0% | -8.3 pts [-27.1, +8.3] |
+| All 16: Top-1 (guardrail) | 95.8% | 97.9% | |
+| **Deploy is a distractor (8):** runs with a wrong rollback | 45.8% | **20.8%** | -25.0 pts [-50.0, -8.3] |
+| Distractor: runs with a wrong action | 50.0% | 29.2% | -20.8 pts [-45.8, +4.2] |
+| **Deploy is the cause (8):** correct rollback present (first key action) | 91.7% | **100.0%** | +8.3 pts [+0.0, +20.8] |
+| Cause: remediation correct | 4.2% | 25.0% | +20.8 pts [+4.2, +37.5] |
+
+- **Reading it.** v3 halves wrong rollbacks without becoming reluctant to roll
+  back when the deploy is the cause. Every incident whose wrong-rollback rate
+  changed improved (4 of 16, none worse), but with 16 incidents the paired
+  sign-flip test gives p = 0.13, so this is a consistent improvement on a small
+  targeted set, not a proven one. Three runs (2 v2, 1 v3) hit the existing RCA
+  structured-output fallback (malformed JSON from Haiku) and are kept, as real
+  behavior.
+- **Kafka case with v3** (`summary_case_before_vs_v3.json`): checks 10, 8 and
+  8 of 10; judge correct, correct, partial; all three roll back first with no
+  runbook example names. One run recommends a wrong action, and two drop the
+  addr-verify bound.
+
 ## Limitations
 
+- The rollback held-out set is 16 incidents aimed at one failure, drafted by
+  a Claude model (the RCA model is also Claude); it is a stress set, not a
+  replacement benchmark.
 - 25 incidents per split: differences under about 10 points on run-level
   rates are within noise here.
 - The remediation judge is an LLM; its 20% hand audit (Phase 2) is still open.
@@ -235,9 +301,8 @@ Phase 4 showed returns the same documents on all 126 dev queries). Source:
 
 ## Next
 
-- Rollbacks of a deploy named only by a secondary cause: treat only the top
-  cause as confirmed unless a second one is close to it, decided on dev and
-  confirmed on fresh held-out incidents.
+- Remaining wrong rollbacks (12.5% of held-out runs): read which ones remain
+  before changing the rule again.
 - Name the last good version: pass the bounded deploy/config-change lines of
   the timeline to the remediation prompt, measured against the risk of
   surfacing distractor deploys.
@@ -252,11 +317,16 @@ All in `data/eval/remediation/`:
 | `results/diagnosis_before_dev.jsonl`, `results/case_before.jsonl` | original remediation step | tooling commit (original `remediation.py`) |
 | `results/diagnosis_after_v1_dev.jsonl`, `results/case_after_v1.jsonl` | v1 | v1 commit |
 | `results/diagnosis_after_v2_dev.jsonl`, `results/case_after_v2.jsonl`, `results/diagnosis_after_v2_test.jsonl` | v2 | v2 commit |
+| `heldout_rollback.jsonl` | the 16-incident rollback held-out set | |
+| `results/heldout_v2.jsonl` | v2 on the held-out set | held-out-set commit (v2 `remediation.py`) |
+| `results/diagnosis_after_v3_dev.jsonl`, `results/case_after_v3.jsonl`, `results/heldout_v3.jsonl` | v3 | v3 commit |
+| `results/diagnosis_after_v3_dev_discarded_usage_limit.jsonl` | 4 v3 dev runs that hit the API usage limit (set aside, rerun) | v3 commit |
 | `results/summary_*.json` | the comparisons above, written by `scripts/eval_remediation_report.py --json` | |
 
 Each results file's `_meta.code_fingerprint` matches the code of the commit
-listed. The report script gained the two rollback metrics after the runs; it
-only reads the raw files.
+listed. The report script gained the rollback metrics, and later the held-out
+set, `--kind` and the first-key-action metric, after the runs; it only reads
+the raw files.
 
 > Reproduce: `scripts/eval_diagnosis.py --retrieval-experiment current --split dev --configs full --runs 3`
 > (and `--incidents-file data/eval/remediation/cases.jsonl` for the Kafka case),

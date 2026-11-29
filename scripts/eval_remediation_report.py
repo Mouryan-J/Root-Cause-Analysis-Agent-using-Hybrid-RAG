@@ -38,6 +38,7 @@ from rootcause.evaluation.scoring import plan_checks
 from rootcause.rag.loader import DATA_DIR
 
 CASES_PATH = DATA_DIR / "eval" / "remediation" / "cases.jsonl"
+HELDOUT_PATH = DATA_DIR / "eval" / "remediation" / "heldout_rollback.jsonl"
 # A rollback-type step or answer-key action, and a dotted version number in a step.
 ROLLBACK = re.compile(r"(?i)roll(ing)?[ -]?back|revert|downgrade")
 VERSION = re.compile(r"\bv?(\d+\.\d+(?:\.\d+)?)\b")
@@ -67,6 +68,13 @@ def _key_actions_covered(r: dict) -> float | None:
     return None if j is None else mean([float(c) for c in j["key_actions_covered"]])
 
 
+def _first_key_action(r: dict) -> float | None:
+    """1 if the plan covers the answer key's first key action (in the rollback
+    held-out set, for incidents where the deploy is the cause: the rollback)."""
+    j = _judgement(r)
+    return None if j is None else float(bool(j["key_actions_covered"]) and j["key_actions_covered"][0])
+
+
 def _wrong_action(r: dict) -> float | None:
     j = _judgement(r)
     return None if j is None else float(any(j["wrong_actions_recommended"]))
@@ -74,7 +82,8 @@ def _wrong_action(r: dict) -> float | None:
 
 @functools.cache
 def _incidents() -> dict[str, dict]:
-    return {i["incident_id"]: i for i in [*load_jsonl(DIAGNOSIS_INCIDENTS_PATH), *load_jsonl(CASES_PATH)]}
+    paths = (DIAGNOSIS_INCIDENTS_PATH, CASES_PATH, HELDOUT_PATH)
+    return {i["incident_id"]: i for path in paths if path.exists() for i in load_jsonl(path)}
 
 
 def _wrong_rollback(r: dict) -> float | None:
@@ -111,15 +120,19 @@ METRICS: dict[str, RunMetric] = {
     "remediation_correct": _verdict_in("correct"),
     "remediation_correct_or_partial": _verdict_in("correct", "partial"),
     "key_actions_covered": _key_actions_covered,
+    "first_key_action_covered": _first_key_action,
     "runs_with_wrong_action": _wrong_action,
     "runs_with_wrong_rollback": _wrong_rollback,
     "runs_rolling_back_to_unknown_version": _rollback_to_unknown_version,
 }
 
 
-def _rows(path: Path, config: str, split: str) -> list[dict]:
+def _rows(path: Path, config: str, split: str, kind: str | None = None) -> list[dict]:
     rows = [r for r in load_jsonl(path) if "_meta" not in r and r.get("config") == config]
-    return [r for r in rows if split == "all" or r.get("split") == split]
+    rows = [r for r in rows if split == "all" or r.get("split") == split]
+    if kind:
+        rows = [r for r in rows if _incidents()[r["incident_id"]].get("rollback_kind") == kind]
+    return rows
 
 
 def _meta(path: Path) -> list[dict]:
@@ -241,13 +254,15 @@ def main() -> int:
     parser.add_argument("--before", type=Path, required=True)
     parser.add_argument("--after", type=Path, required=True)
     parser.add_argument("--config", default="full")
-    parser.add_argument("--split", choices=["all", "dev", "test", "case"], default="dev")
+    parser.add_argument("--split", choices=["all", "dev", "test", "case", "heldout"], default="dev")
+    parser.add_argument("--kind", choices=["deploy_is_cause", "deploy_is_distractor"],
+                        help="rollback held-out set only: incidents of this kind")
     parser.add_argument("--cases", type=Path, help="regression cases file: report their checks instead")
     parser.add_argument("--json", type=Path, help="also write the summary here")
     args = parser.parse_args()
 
-    before = _rows(args.before, args.config, "case" if args.cases else args.split)
-    after = _rows(args.after, args.config, "case" if args.cases else args.split)
+    before = _rows(args.before, args.config, "case" if args.cases else args.split, args.kind)
+    after = _rows(args.after, args.config, "case" if args.cases else args.split, args.kind)
     if not before or not after:
         print(f"ERROR: no {args.config} rows for split {args.split!r} in one of the files")
         return 1
@@ -257,6 +272,7 @@ def main() -> int:
         "after_file": args.after.as_posix(),
         "config": args.config,
         "split": "case" if args.cases else args.split,
+        "kind": args.kind,
         "before_meta": _meta(args.before),
         "after_meta": _meta(args.after),
         "comparison": compare(before, after),
