@@ -83,8 +83,10 @@ _CUT = " [...]"
 # Root causes below this confidence are listed apart as "less likely" and the
 # model is told not to act on them; the top-ranked root cause always counts as
 # confirmed. On the dev split, acting on such alternatives (confidence
-# 0.30-0.35) was the main source of wrong steps, mostly rolling back a recent
-# deploy that the confirmed cause did not blame (docs/evaluation-remediation.md).
+# 0.15-0.40) was the main source of wrong steps, mostly rolling back a recent
+# deploy that the confirmed cause did not blame. On the test split, secondary
+# causes at exactly 0.50 still led to wrong rollbacks
+# (docs/evaluation-remediation.md).
 CONFIRMED_CONFIDENCE = 0.5
 
 
@@ -162,7 +164,7 @@ def build_prompt(state: IncidentState) -> str:
     """The user message for the remediation model, built from the pipeline state."""
     description = (state.get("description") or "").strip()
     root_causes = state.get("root_causes") or []
-    factors ="\n".join(f"- {f}" for f in state.get("contributing_factors") or [])
+    factors = "\n".join(f"- {f}" for f in state.get("contributing_factors") or [])
     return (
         "## Incident\n"
         f"Service: {state.get('service')}, Severity: {state.get('severity')}\n"

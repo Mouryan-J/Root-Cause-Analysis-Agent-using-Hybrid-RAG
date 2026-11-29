@@ -24,15 +24,23 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import functools
 import json
+import re
 import sys
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
-from rootcause.evaluation.datasets import load_jsonl
+from rootcause.evaluation.datasets import DIAGNOSIS_INCIDENTS_PATH, load_jsonl
 from rootcause.evaluation.metrics import bootstrap_ci, mean, paired_sign_flip_p
 from rootcause.evaluation.scoring import plan_checks
+from rootcause.rag.loader import DATA_DIR
+
+CASES_PATH = DATA_DIR / "eval" / "remediation" / "cases.jsonl"
+# A rollback-type step or answer-key action, and a dotted version number in a step.
+ROLLBACK = re.compile(r"(?i)roll(ing)?[ -]?back|revert|downgrade")
+VERSION = re.compile(r"\bv?(\d+\.\d+(?:\.\d+)?)\b")
 
 # name -> per-run value (None: this run does not count for the metric)
 RunMetric = Callable[[dict], float | None]
@@ -64,6 +72,39 @@ def _wrong_action(r: dict) -> float | None:
     return None if j is None else float(any(j["wrong_actions_recommended"]))
 
 
+@functools.cache
+def _incidents() -> dict[str, dict]:
+    return {i["incident_id"]: i for i in [*load_jsonl(DIAGNOSIS_INCIDENTS_PATH), *load_jsonl(CASES_PATH)]}
+
+
+def _wrong_rollback(r: dict) -> float | None:
+    """1 if the judge found a recommended wrong action that is a rollback, revert or downgrade."""
+    j = _judgement(r)
+    if j is None:
+        return None
+    wrong = _incidents()[r["incident_id"]]["ground_truth"]["remediation_wrong_actions"]
+    return float(any(flag and ROLLBACK.search(text) for flag, text in zip(j["wrong_actions_recommended"], wrong, strict=False)))
+
+
+def _incident_text(inc: dict) -> str:
+    parts = [inc.get("alert_title", ""), inc.get("description", ""), *inc.get("logs_excerpt", [])]
+    parts += [e["event"] for e in inc.get("timeline", [])]
+    parts += [f"{k}: {v}" for k, v in (inc.get("metrics_snapshot") or {}).items()]
+    return "\n".join(parts)
+
+
+def _rollback_to_unknown_version(r: dict) -> float | None:
+    """1 if a rollback step names a version number that appears nowhere in the incident
+    (a heuristic for invented versions; the dataset's text is the reference)."""
+    if r["status"] != "ok":
+        return None
+    text = _incident_text(_incidents()[r["incident_id"]])
+    steps = r.get("remediation_steps") or []
+    return float(any(
+        ROLLBACK.search(s) and any(v not in text for v in VERSION.findall(s)) for s in steps
+    ))
+
+
 METRICS: dict[str, RunMetric] = {
     "top1": lambda r: float(_usable(r) and r["top1_correct"]),
     "top3": lambda r: float(_usable(r) and r["top3_correct"]),
@@ -71,6 +112,8 @@ METRICS: dict[str, RunMetric] = {
     "remediation_correct_or_partial": _verdict_in("correct", "partial"),
     "key_actions_covered": _key_actions_covered,
     "runs_with_wrong_action": _wrong_action,
+    "runs_with_wrong_rollback": _wrong_rollback,
+    "runs_rolling_back_to_unknown_version": _rollback_to_unknown_version,
 }
 
 
@@ -158,7 +201,8 @@ def _diff(m: dict, as_pct: bool) -> str:
     scale, unit = (100, " pts") if as_pct else (1, "")
     lo, hi = m["diff_ci95"]
     fmt = (lambda x: f"{x * scale:+.1f}") if as_pct else (lambda x: f"{x:+.3f}")
-    return f"{fmt(m['diff'])}{unit} [{fmt(lo)}, {fmt(hi)}], p = {m['p_sign_flip']:.3f}, +{m['incidents_up']}/-{m['incidents_down']}"
+    p = "p < 0.001" if m["p_sign_flip"] < 0.001 else f"p = {m['p_sign_flip']:.3f}"
+    return f"{fmt(m['diff'])}{unit} [{fmt(lo)}, {fmt(hi)}], {p}, +{m['incidents_up']}/-{m['incidents_down']}"
 
 
 def render(summary: dict) -> str:

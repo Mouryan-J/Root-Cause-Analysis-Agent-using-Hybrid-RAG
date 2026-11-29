@@ -33,7 +33,7 @@ A multi-agent AI system that investigates production incidents and produces rank
 
 ## Evaluation
 
-All numbers are on the **held-out test split**, which was used once per phase, after every decision had been made on the dev split. Each one comes from a committed raw file: Phase 2 baseline in [`data/eval/phase2/results/`](data/eval/phase2/results/) ([`REPORT.md`](data/eval/phase2/results/REPORT.md)), Phase 3 in [`data/eval/phase3/results/`](data/eval/phase3/results/). Method and every experiment: [`docs/evaluation-phase2.md`](docs/evaluation-phase2.md), [`docs/evaluation-phase3.md`](docs/evaluation-phase3.md).
+All numbers are on the **held-out test split**, which was used once per phase, after every decision had been made on the dev split. Each one comes from a committed raw file: Phase 2 baseline in [`data/eval/phase2/results/`](data/eval/phase2/results/) ([`REPORT.md`](data/eval/phase2/results/REPORT.md)), Phase 3 in [`data/eval/phase3/results/`](data/eval/phase3/results/), the remediation change in [`data/eval/remediation/results/`](data/eval/remediation/results/). Method and every experiment: [`docs/evaluation-phase2.md`](docs/evaluation-phase2.md), [`docs/evaluation-phase3.md`](docs/evaluation-phase3.md), [`docs/evaluation-remediation.md`](docs/evaluation-remediation.md).
 
 **Retrieval.** 94 held-out queries (of 220) written like real alerts, log lines and user reports, avoiding the runbooks' own wording, over 252 documents (25 runbooks, 227 postmortems).
 
@@ -51,14 +51,15 @@ Production went from returning nothing for 75 of the 94 queries to always return
 |---|---|---|---|---|---|---|---|
 | Phase 2, Claude Haiku 4.5 | 96.0% | 61.3% | 60.0% | - | 87.7% | 21.2 s | $0.0113 |
 | Phase 2, Claude Haiku 5.5 | 100.0% | 58.7% | 82.7% | 45.3% | 86.2% | 13.6 s | $0.0034 |
-| **Phase 3, Claude Haiku 5.5 (current)** | **100.0%** | **85.3%** | 77.3% | 49.3% | 85.1% | 15.5 s | $0.0038 |
+| Phase 3, Claude Haiku 5.5 | 100.0% | 85.3% | 77.3% | 49.3% | 85.1% | 15.5 s | $0.0038 |
+| **Remediation v2, Claude Haiku 5.5 (current)** | **100.0%** | **89.3%** | **88.0%** | 42.7% | 84.5% | 15.7 s | $0.0039 |
 | Bare LLM, no retrieval (Haiku 5.5) | 100.0% | n/a | 85.3% | 18.7% | 86.2% | 10.1 s | $0.0010 |
 
 What this shows:
 
 - **Retrieval is fixed; diagnosis quality did not change significantly.** The right runbook now reaches the model in 85% of runs (+26.7 points, p = 0.007), but no remediation metric separates from Phase 2 on 25 incidents (correct-or-partial -5.3 points, 95% CI -14.7 to +2.7).
 - **Top-1 is at its ceiling.** A bare LLM call also names the true cause in every test run, so Top-1 cannot show what retrieval or the graph add.
-- **Remediation is the next bottleneck.** Retrieved runbooks push the remediation step toward their generic steps: runs with a wrong action rise from 18.7% (no documents) to 45-49% (with documents), before and after Phase 3.
+- **Remediation now fits the incident, but is still the weakest step.** Retrieved runbooks used to push the remediation step toward their generic steps (runs with a wrong action: 18.7% with no documents, 45-49% with them). The remediation step now sees the incident's description, metrics and cited evidence, treats runbook commands as examples to adapt, and acts only on confirmed causes. Plans cover 0.55 of the answer key's key actions instead of 0.38 (+0.17, p = 0.007, held-out test); wrong actions are not significantly lower (42.7%), because wrong rollbacks rose from 8.0% to 22.7% of runs, mostly of a deploy that only a secondary cause (0.50-0.60 confidence) blamed. Details: [`docs/evaluation-remediation.md`](docs/evaluation-remediation.md).
 - **Haiku 5.5 replaced Haiku 4.5** as the RCA model: as good or better at 30% of the cost (`MODEL_RCA` overrides it).
 
 The judges are LLMs on a different provider from the model they grade. A 20% sample of their decisions is being hand-checked; agreement will be published with it. Earlier, smaller benchmarks are kept as history in [`docs/evaluation.md`](docs/evaluation.md).
