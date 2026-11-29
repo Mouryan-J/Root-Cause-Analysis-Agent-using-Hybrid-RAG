@@ -200,8 +200,6 @@ def test_system_prompt_states_the_adaptation_rules():
     assert "Never roll back or revert a change that only another cause blames, even a confirmed one" in text
     assert "Do not act on the less likely causes" in text
     assert "never guess a version number" in text
-    assert "prevent_recurrence: 1-2 steps" in text and "Always give at least one" in text
-    assert "unless a confirmed root cause says that this limit is too low for normal load" in text
     assert "never copy an example name or value" in text
     assert "Never recommend setting something to the value it already has" in text
     assert "side effect" in text
@@ -237,14 +235,8 @@ def _patch_llm(monkeypatch, fake):
     monkeypatch.setitem(sys.modules, "langchain_openai", types.SimpleNamespace(ChatOpenAI=chat_openai))
 
 
-def _plan(stop=(), fix=(), prevent=(), summary="s") -> RemediationOutput:
-    return RemediationOutput(
-        stop_impact=list(stop), fix_cause=list(fix), prevent_recurrence=list(prevent), summary=summary,
-    )
-
-
 def test_node_sends_the_system_prompt_and_the_built_prompt(monkeypatch):
-    fake = _FakeChat(_plan(["Roll back to v2.13.4."], ["Make the email idempotent."], ["Alert on rebalances."]))
+    fake = _FakeChat(RemediationOutput(remediation_steps=["Roll back to v2.13.4."], summary="s"))
     _patch_llm(monkeypatch, fake)
     state = _kafka_state()
     out = remediation_node(state)
@@ -253,29 +245,9 @@ def test_node_sends_the_system_prompt_and_the_built_prompt(monkeypatch):
         {"role": "user", "content": build_prompt(state)},
     ]
     assert fake.kwargs["model"] == "fake-model" and fake.kwargs["temperature"] == 0
-    assert out["remediation_steps"] == ["Roll back to v2.13.4.", "Make the email idempotent.", "Alert on rebalances."]
+    assert out["remediation_steps"] == ["Roll back to v2.13.4."]
     assert out["completed_steps"] == ["remediation"]
     assert "error" not in out
-
-
-def test_plan_parts_join_in_order_capped_per_part_without_blanks():
-    plan = _plan(
-        stop=[f"stop {i}" for i in range(5)],
-        fix=["fix 0", "  ", "fix 1"],
-        prevent=[" prevent 0 ", "prevent 1", "prevent 2"],
-    )
-    assert plan.steps() == [
-        "stop 0", "stop 1", "stop 2",  # at most 3
-        "fix 0", "fix 1",  # blank dropped
-        "prevent 0", "prevent 1",  # at most 2, stripped
-    ]
-
-
-def test_node_falls_back_when_the_plan_is_empty(monkeypatch):
-    _patch_llm(monkeypatch, _FakeChat(_plan()))
-    out = remediation_node(_kafka_state())
-    assert out["error"] == "remediation model returned no steps"
-    assert out["remediation_steps"][0].startswith("Scale up consumers")
 
 
 def test_node_uses_the_runbook_fallback_without_an_openai_key():

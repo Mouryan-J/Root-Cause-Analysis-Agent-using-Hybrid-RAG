@@ -286,6 +286,26 @@ checked once on a new set built for this question.
   runbook example names. One run recommends a wrong action, and two drop the
   addr-verify bound.
 
+## v4: three-part plans (not adopted)
+
+Every v3 plan used all 8 allowed steps, and key-action coverage fell with the
+action's position (dev: 79%, 67%, 49% for the 1st, 2nd and 3rd key action);
+the later actions are usually prevention. v4 split the output into three
+structured parts (stop the impact 1-3, fix the cause 1-3, prevent recurrence
+1-2, at least one), told the model to use as few steps as the fix needs, and
+tightened the capacity rule (raise a limit only if a confirmed cause says it
+is too low for normal load).
+
+Dev, v3 -> v4 (25 x 3; `summary_dev_v3_vs_v4.json`): key actions covered
+0.651 -> 0.538 (-0.113 [-0.180, -0.044], p = 0.004), correct 24.0% -> 14.7%,
+runs with a wrong action 21.3% -> 16.0% (noise), wrong rollbacks 0.0% -> 8.0%,
+Top-1 100% both. Plans shrank from 8 steps to 4.5 on average (3-7) and lost
+real fix steps with the padding: coverage of the 2nd key action fell from 67%
+to 43%, and the prevention part did not help the 3rd (49% -> 41%). Kafka case:
+checks 8, 7, 7 of 10, judge correct, partial, partial
+(`summary_case_before_vs_v4.json`). Not adopted; the code is kept in its own
+commit and reverted to v3 in the next.
+
 ## Limitations
 
 - The rollback held-out set is 16 incidents aimed at one failure, drafted by
@@ -320,6 +340,7 @@ All in `data/eval/remediation/`:
 | `heldout_rollback.jsonl` | the 16-incident rollback held-out set | |
 | `results/heldout_v2.jsonl` | v2 on the held-out set | held-out-set commit (v2 `remediation.py`) |
 | `results/diagnosis_after_v3_dev.jsonl`, `results/case_after_v3.jsonl`, `results/heldout_v3.jsonl` | v3 | v3 commit |
+| `results/diagnosis_after_v4_dev.jsonl`, `results/case_after_v4.jsonl` | v4 (not adopted) | v4 experiment commit |
 | `results/diagnosis_after_v3_dev_discarded_usage_limit.jsonl` | 4 v3 dev runs that hit the API usage limit (set aside, rerun) | v3 commit |
 | `results/summary_*.json` | the comparisons above, written by `scripts/eval_remediation_report.py --json` | |
 

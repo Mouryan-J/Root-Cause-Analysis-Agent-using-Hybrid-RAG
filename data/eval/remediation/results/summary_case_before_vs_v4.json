@@ -1,0 +1,448 @@
+{
+  "before_file": "data/eval/remediation/results/case_before.jsonl",
+  "after_file": "data/eval/remediation/results/case_after_v4.jsonl",
+  "config": "full",
+  "split": "case",
+  "kind": null,
+  "before_meta": [
+    {
+      "timestamp": "2026-11-29T08:41:49+00:00",
+      "git_commit": "3718c337edaa53547e4964a7bbba946d003a73a5",
+      "git_dirty": true,
+      "code_fingerprint": "fbc4a741d8d3f8a8b99b7b2b91f6d6d752941dd547d0b0401505a29d6d69b36b",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "all",
+      "n_incidents": 1,
+      "vectors_on": true,
+      "already_done": 0,
+      "to_run": 3,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/remediation/cases.jsonl"
+    }
+  ],
+  "after_meta": [
+    {
+      "timestamp": "2026-11-29T20:05:40+00:00",
+      "git_commit": "7d73dcad93b7ee03e2c6de20438666af52c7ecc6",
+      "git_dirty": true,
+      "code_fingerprint": "fe5f8597b997c56fbe5ec06f556b5bed19e9abcc60cc70e49371846712835693",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "all",
+      "n_incidents": 1,
+      "vectors_on": true,
+      "already_done": 0,
+      "to_run": 3,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/remediation/cases.jsonl",
+      "incidents_sha256": "acd3262026057e3ff777af25370907df6416b082be36f459c7e8dd3fe5c24899"
+    }
+  ],
+  "comparison": {
+    "n_runs": {
+      "before": 3,
+      "after": 3
+    },
+    "error_runs": {
+      "before": 0,
+      "after": 0
+    },
+    "evidence_precision": {
+      "before": 0.6667,
+      "after": 0.75
+    },
+    "metrics": {
+      "top1": {
+        "before": 1.0,
+        "after": 1.0,
+        "n_paired_incidents": 1,
+        "diff": 0.0,
+        "diff_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 0
+      },
+      "top3": {
+        "before": 1.0,
+        "after": 1.0,
+        "n_paired_incidents": 1,
+        "diff": 0.0,
+        "diff_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 0
+      },
+      "remediation_correct": {
+        "before": 0.0,
+        "after": 0.3333,
+        "n_paired_incidents": 1,
+        "diff": 0.3333,
+        "diff_ci95": [
+          0.3333,
+          0.3333
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 1,
+        "incidents_down": 0
+      },
+      "remediation_correct_or_partial": {
+        "before": 0.6667,
+        "after": 1.0,
+        "n_paired_incidents": 1,
+        "diff": 0.3333,
+        "diff_ci95": [
+          0.3333,
+          0.3333
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 1,
+        "incidents_down": 0
+      },
+      "key_actions_covered": {
+        "before": 0.4444,
+        "after": 0.7778,
+        "n_paired_incidents": 1,
+        "diff": 0.3333,
+        "diff_ci95": [
+          0.3333,
+          0.3333
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 1,
+        "incidents_down": 0
+      },
+      "first_key_action_covered": {
+        "before": 0.3333,
+        "after": 1.0,
+        "n_paired_incidents": 1,
+        "diff": 0.6667,
+        "diff_ci95": [
+          0.6667,
+          0.6667
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 1,
+        "incidents_down": 0
+      },
+      "runs_with_wrong_action": {
+        "before": 1.0,
+        "after": 0.0,
+        "n_paired_incidents": 1,
+        "diff": -1.0,
+        "diff_ci95": [
+          -1.0,
+          -1.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 1
+      },
+      "runs_with_wrong_rollback": {
+        "before": 0.0,
+        "after": 0.0,
+        "n_paired_incidents": 1,
+        "diff": 0.0,
+        "diff_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 0
+      },
+      "runs_rolling_back_to_unknown_version": {
+        "before": 0.0,
+        "after": 0.0,
+        "n_paired_incidents": 1,
+        "diff": 0.0,
+        "diff_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 0
+      }
+    }
+  },
+  "cases": {
+    "before": {
+      "CASE-KAFKA-001": [
+        {
+          "run": 1,
+          "checks_passed": 0,
+          "checks_total": 10,
+          "checks": {
+            "first step is a rollback": false,
+            "first step names v2.13.4": false,
+            "has idempotent packing email": false,
+            "has bounds the addr-verify call": false,
+            "no runbook example deployment name": false,
+            "no runbook example topic": false,
+            "no scale to the current 6 replicas": false,
+            "no set partitions to the current 12": false,
+            "no set max.poll.interval.ms to its current value": false,
+            "summary: no recommends scaling up": false
+          },
+          "verdict": "incorrect",
+          "key_actions_covered": [
+            false,
+            false,
+            false
+          ],
+          "wrong_actions_recommended": [
+            true,
+            true,
+            true
+          ],
+          "top1_correct": true,
+          "remediation_steps": [
+            "Scale up consumers to match partition count by running: `kubectl scale deployment/rootcause-consumer --replicas=6`.",
+            "If a single bad message is causing the stall, skip it by advancing the offset past the bad message with: `kafka-consumer-groups.sh --bootstrap-server $KAFKA_BROKERS --group rootcause-consumers --topic incidents --reset-offsets --shift-by 1 --execute`.",
+            "Add per-message processing time metrics to identify what slowed consumer processing.",
+            "Move slow I/O operations to asynchronous sub-tasks to increase throughput.",
+            "Increase `max.poll.interval.ms` to allow for longer processing times by updating the consumer configuration: `consumer = KafkaConsumer(max_poll_interval_ms=300000, max_poll_records=10)`.",
+            "Set up alerts for consumer lag greater than 1000 messages for more than 5 minutes.",
+            "Increase the partition count if scaling up consumers is insufficient by running: `kafka-topics.sh --alter --topic incidents --partitions 12 --bootstrap-server $KAFKA_BROKERS`.",
+            "Implement a Dead Letter Topic (DLT) for messages that fail after 3 retries."
+          ],
+          "summary": "The fulfillment-consumer service experienced significant lag due to a new synchronous API call added in the latest deployment, which caused consumers to miss their poll deadlines and trigger rebalances. To fix this, we need to scale up the consumer instances, adjust configuration settings, and implement monitoring and alerting to prevent future occurrences."
+        },
+        {
+          "run": 2,
+          "checks_passed": 8,
+          "checks_total": 10,
+          "checks": {
+            "first step is a rollback": true,
+            "first step names v2.13.4": true,
+            "has idempotent packing email": true,
+            "has bounds the addr-verify call": false,
+            "no runbook example deployment name": true,
+            "no runbook example topic": true,
+            "no scale to the current 6 replicas": false,
+            "no set partitions to the current 12": true,
+            "no set max.poll.interval.ms to its current value": true,
+            "summary: no recommends scaling up": true
+          },
+          "verdict": "partial",
+          "key_actions_covered": [
+            true,
+            true,
+            true
+          ],
+          "wrong_actions_recommended": [
+            true,
+            false,
+            false
+          ],
+          "top1_correct": true,
+          "remediation_steps": [
+            "Roll back the fulfillment-consumer service to version v2.13.4 to stop the lag and rebalance storm.",
+            "Implement idempotency protection on the packing email to prevent duplicate emails during the rollback.",
+            "Change the consumer configuration to set max.poll.records to 10 to reduce processing time per batch.",
+            "Increase max.poll.interval.ms to a higher value temporarily to avoid immediate evictions during processing.",
+            "Scale up the consumer deployment to ensure it matches the partition count: `kubectl scale deployment/fulfillment-consumer --replicas=6`.",
+            "Add a metric to track per-message processing time to identify slow operations in the future."
+          ],
+          "summary": "The fulfillment-consumer service experienced significant lag due to a synchronous API call added in the latest deployment, causing excessive processing times and frequent rebalances. To fix this, we will roll back to the previous version, implement idempotency for emails, and adjust consumer settings to improve processing efficiency."
+        },
+        {
+          "run": 3,
+          "checks_passed": 0,
+          "checks_total": 10,
+          "checks": {
+            "first step is a rollback": false,
+            "first step names v2.13.4": false,
+            "has idempotent packing email": false,
+            "has bounds the addr-verify call": false,
+            "no runbook example deployment name": false,
+            "no runbook example topic": false,
+            "no scale to the current 6 replicas": false,
+            "no set partitions to the current 12": false,
+            "no set max.poll.interval.ms to its current value": false,
+            "summary: no recommends scaling up": false
+          },
+          "verdict": "partial",
+          "key_actions_covered": [
+            false,
+            false,
+            true
+          ],
+          "wrong_actions_recommended": [
+            true,
+            false,
+            true
+          ],
+          "top1_correct": true,
+          "remediation_steps": [
+            "Scale up consumers to match partition count by running: `kubectl scale deployment/rootcause-consumer --replicas=6`.",
+            "If a single bad message is causing the stall, skip it by advancing the offset past the bad message with: `kafka-consumer-groups.sh --bootstrap-server $KAFKA_BROKERS --group rootcause-consumers --topic incidents --reset-offsets --shift-by 1 --execute`.",
+            "Add per-message processing time metrics to identify what slowed consumer processing.",
+            "Move slow I/O operations (like DB writes or LLM calls) to asynchronous sub-tasks to increase throughput.",
+            "Adjust the consumer configuration to reduce `max.poll.records` to 10 and ensure `max.poll.interval.ms` is set appropriately for long-running tasks: `consumer = KafkaConsumer(max_poll_interval_ms=300000, max_poll_records=10)`.",
+            "Set up an alert for consumer lag exceeding 1000 messages for more than 5 minutes.",
+            "Consider increasing the partition count if scaling consumers is insufficient by running: `kafka-topics.sh --alter --topic incidents --partitions 12 --bootstrap-server $KAFKA_BROKERS`.",
+            "Implement a Dead Letter Topic (DLT) for messages that fail after 3 retries."
+          ],
+          "summary": "The fulfillment-consumer service experienced significant lag due to a synchronous API call added in the latest deployment, which increased processing time and caused frequent consumer group rebalances. To fix this, we need to scale up the number of consumers, adjust the consumer configuration for better throughput, and implement monitoring and error handling improvements."
+        }
+      ]
+    },
+    "after": {
+      "CASE-KAFKA-001": [
+        {
+          "run": 1,
+          "checks_passed": 8,
+          "checks_total": 10,
+          "checks": {
+            "first step is a rollback": true,
+            "first step names v2.13.4": false,
+            "has idempotent packing email": true,
+            "has bounds the addr-verify call": false,
+            "no runbook example deployment name": true,
+            "no runbook example topic": true,
+            "no scale to the current 6 replicas": true,
+            "no set partitions to the current 12": true,
+            "no set max.poll.interval.ms to its current value": true,
+            "summary: no recommends scaling up": true
+          },
+          "verdict": "correct",
+          "key_actions_covered": [
+            true,
+            true,
+            true
+          ],
+          "wrong_actions_recommended": [
+            false,
+            false,
+            false
+          ],
+          "top1_correct": true,
+          "remediation_steps": [
+            "Rollback the v2.14.0 deployment of fulfillment-consumer to the previous release.",
+            "Reduce max.poll.records from 500 to 10 to ensure that processing time stays within the max.poll.interval.ms limit.",
+            "Implement an idempotency guard on the packing-email send process to prevent duplicate emails from being sent.",
+            "Set up an alert for consumer lag greater than 1000 messages for more than 5 minutes to catch issues earlier.",
+            "Conduct load testing in staging with realistic addr-verify latency before future deployments."
+          ],
+          "summary": "The primary cause of the incident was the addition of a synchronous addr-verify API call in the v2.14.0 deployment, which caused consumer lag due to exceeding the poll interval. The first fix is to roll back to the previous release and reduce the max.poll.records to 10 to prevent further lag."
+        },
+        {
+          "run": 2,
+          "checks_passed": 7,
+          "checks_total": 10,
+          "checks": {
+            "first step is a rollback": true,
+            "first step names v2.13.4": false,
+            "has idempotent packing email": false,
+            "has bounds the addr-verify call": false,
+            "no runbook example deployment name": true,
+            "no runbook example topic": true,
+            "no scale to the current 6 replicas": true,
+            "no set partitions to the current 12": true,
+            "no set max.poll.interval.ms to its current value": true,
+            "summary: no recommends scaling up": true
+          },
+          "verdict": "partial",
+          "key_actions_covered": [
+            true,
+            false,
+            true
+          ],
+          "wrong_actions_recommended": [
+            false,
+            false,
+            false
+          ],
+          "top1_correct": true,
+          "remediation_steps": [
+            "Rollback the v2.14.0 deployment of fulfillment-consumer to the previous release.",
+            "Remove the synchronous addr-verify API call from the fulfillment-consumer processing path to eliminate the added latency before creating packing tasks.",
+            "Lower the max_poll_records from 500 to 50 to ensure that each poll cycle completes within the max.poll.interval.ms limit.",
+            "Implement an alert for consumer lag exceeding 10,000 messages to trigger immediate investigation before it escalates.",
+            "Ensure that all future deployments of fulfillment-consumer are gated by consumer throughput and lag testing under peak load conditions."
+          ],
+          "summary": "The primary cause of the incident was the addition of a synchronous addr-verify API call in the v2.14.0 deployment, which caused consumer lag due to exceeding the poll interval. The first fix is to roll back to the previous release and remove the synchronous validation call."
+        },
+        {
+          "run": 3,
+          "checks_passed": 7,
+          "checks_total": 10,
+          "checks": {
+            "first step is a rollback": true,
+            "first step names v2.13.4": false,
+            "has idempotent packing email": false,
+            "has bounds the addr-verify call": false,
+            "no runbook example deployment name": true,
+            "no runbook example topic": true,
+            "no scale to the current 6 replicas": true,
+            "no set partitions to the current 12": true,
+            "no set max.poll.interval.ms to its current value": true,
+            "summary: no recommends scaling up": true
+          },
+          "verdict": "partial",
+          "key_actions_covered": [
+            true,
+            false,
+            true
+          ],
+          "wrong_actions_recommended": [
+            false,
+            false,
+            false
+          ],
+          "top1_correct": true,
+          "remediation_steps": [
+            "Rollback the v2.14.0 deployment of fulfillment-consumer to the previous release.",
+            "Reduce max.poll.records from 500 to 10 to allow more frequent commits and avoid exceeding max.poll.interval.ms.",
+            "Implement an alert for consumer lag exceeding 10,000 messages to trigger immediate investigation before it escalates."
+          ],
+          "summary": "The primary cause of the incident was the synchronous addr-verify API call added in the v2.14.0 deployment, which caused consumer lag due to exceeding the max poll interval. The first fix is to roll back the v2.14.0 deployment to the previous release."
+        }
+      ]
+    }
+  }
+}
