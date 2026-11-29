@@ -31,10 +31,16 @@ the root cause analysis cited), the root causes the analysis confirmed, less \
 likely causes it could not rule out, contributing factors, and reference \
 runbooks.
 
-Produce:
-- remediation_steps: at most 8 ordered steps, each a single actionable \
-sentence: first stop the impact, then fix the root causes, then prevent a \
-recurrence.
+Produce the plan in three parts, each step a single actionable sentence. Use \
+as few steps as the fix needs; do not pad a part to its maximum.
+- stop_impact: 1-3 steps that stop or contain the damage now (for a change \
+the primary cause blames, the rollback comes first).
+- fix_cause: 1-3 steps that fix the confirmed root causes and repair their \
+side effects.
+- prevent_recurrence: 1-2 steps that stop this cause from coming back, for \
+example an alert on the signal that showed it, a test or validation that \
+would have caught the change, or a guard in the code or config. Always give \
+at least one.
 - summary: 2-3 plain-English sentences on what happened, why, and the first \
 fix. Lead with the cause and its fix, not with a workaround.
 
@@ -65,9 +71,11 @@ size it already runs at. When you change a value, give the current and the \
 new value.
 5. Use a runbook step only if it addresses one of the root causes found here. \
 Skip steps for causes the analysis did not find.
-6. Do not add capacity (more replicas or partitions, a bigger instance, more \
-memory) or raise a limit or timeout unless a root cause is that this capacity \
-or limit is too low; otherwise it only hides the problem.
+6. Do not add capacity (more replicas, partitions, shards or nodes, a bigger \
+instance) or raise a limit (memory, heap, pool size, queue size, timeout, \
+maxmemory, rate limit) unless a confirmed root cause says that this limit is \
+too low for normal load. When usage grew because of a bug, a bad change or \
+an abusive client, fix that instead: raising the limit only hides it.
 7. Prefer concrete actions to generic advice such as "investigate" or \
 "monitor"; a check that confirms the fix worked is fine."""
 
@@ -94,8 +102,22 @@ CONFIRMED_CONFIDENCE = 0.5
 
 
 class RemediationOutput(BaseModel):
-    remediation_steps: list[str]
+    """The model's plan in three parts; the node joins them, in order, into the
+    flat ``remediation_steps`` list the rest of the system uses.
+
+    v3 had a single list capped at 8 and the model filled it in every run, so
+    the last key actions, usually the prevention ones, were the ones missing
+    (docs/evaluation-remediation.md). Separate parts make room for each.
+    """
+
+    stop_impact: list[str]
+    fix_cause: list[str]
+    prevent_recurrence: list[str]
     summary: str
+
+    def steps(self) -> list[str]:
+        parts = (self.stop_impact[:3], self.fix_cause[:3], self.prevent_recurrence[:2])
+        return [s.strip() for part in parts for s in part if s and s.strip()]
 
 
 def _clip(text: str, limit: int) -> str:
@@ -235,10 +257,13 @@ def remediation_node(state: IncidentState) -> dict:
             {"role": "user", "content": build_prompt(state)},
         ])
 
+        steps = result.steps()
+        if not steps:
+            raise ValueError("remediation model returned no steps")
         completed = list(state.get("completed_steps") or []) + ["remediation"]
-        log.info("Remediation complete: %d steps", len(result.remediation_steps))
+        log.info("Remediation complete: %d steps", len(steps))
         return {
-            "remediation_steps": result.remediation_steps,
+            "remediation_steps": steps,
             "summary": result.summary,
             "completed_steps": completed,
         }
