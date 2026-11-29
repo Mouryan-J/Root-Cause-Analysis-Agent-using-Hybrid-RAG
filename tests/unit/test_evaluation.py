@@ -342,3 +342,22 @@ def test_production_retriever_defaults_match_experiments_current():
     from rootcause.rag.retriever import HybridRetriever
 
     assert retriever_settings(HybridRetriever()) == CURRENT
+
+
+def test_every_experiment_pins_every_setting():
+    # An entry missing a setting would silently inherit today's production
+    # default when re-run, measuring something other than what it recorded.
+    from rootcause.evaluation.experiments import EXPERIMENTS, SETTING_NAMES
+
+    for name, settings in EXPERIMENTS.items():
+        assert set(settings) == set(SETTING_NAMES), name
+
+
+def test_apply_experiment_reproduces_phase2_settings_on_todays_retriever():
+    from rootcause.evaluation.experiments import EXPERIMENTS, apply_experiment, retriever_settings
+    from rootcause.rag.retriever import HybridRetriever
+
+    retriever = HybridRetriever()
+    apply_experiment(retriever, "phase2_production")
+    assert retriever_settings(retriever) == EXPERIMENTS["phase2_production"]
+    assert retriever.runbook_quota is None and retriever.cutoff == "fixed"

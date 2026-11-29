@@ -7,32 +7,35 @@ dev run, retrieval_baseline_dev.jsonl, used the Phase 2 production settings.)
 """
 from __future__ import annotations
 
-# Production after experiment 3: the base that experiments 4-7 changed one thing on.
-AFTER_EXP3: dict = {
-    "rerank_doc_chars": None,
-    "min_rerank_score": 0.0,
-    "tokenizer": "words",
+# Every entry below is fully specified (all SETTING_NAMES), built from these
+# bases, so re-running an old experiment never inherits a later default.
+PHASE2_PRODUCTION: dict = {
+    "rerank_doc_chars": 512,
+    "min_rerank_score": 0.05,
+    "tokenizer": "whitespace",
     "index_unit": "document",
     "candidate_pool": 12,
     "vector_depth": None,
     "runbook_quota": None,
     "cutoff": "fixed",
 }
+# 1-3 applied in turn: the base that experiments 4-7 changed one thing on.
+AFTER_EXP3: dict = {**PHASE2_PRODUCTION, "rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "words"}
 # Production now: experiment 7 adopted after the dev diagnosis check.
 CURRENT: dict = {**AFTER_EXP3, "runbook_quota": (8, 4), "cutoff": "adaptive"}
 
 EXPERIMENTS: dict[str, dict] = {
     "current": CURRENT,
     "after_exp3": AFTER_EXP3,
-    "phase2_production": {"rerank_doc_chars": 512, "min_rerank_score": 0.05, "tokenizer": "whitespace"},
+    "phase2_production": PHASE2_PRODUCTION,
     # 1 (adopted): the reranker sees the whole document instead of 512 chars.
-    "rerank_full_doc": {"rerank_doc_chars": None, "min_rerank_score": 0.05, "tokenizer": "whitespace"},
+    "rerank_full_doc": {**PHASE2_PRODUCTION, "rerank_doc_chars": None},
     # 2 (adopted, from experiment 1's floor sweep): no score floor.
-    "rerank_no_floor": {"rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "whitespace"},
+    "rerank_no_floor": {**PHASE2_PRODUCTION, "rerank_doc_chars": None, "min_rerank_score": 0.0},
     # 3 (adopted): BM25 tokenizer that strips punctuation and splits identifiers.
-    "bm25_words": {"rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "words"},
+    "bm25_words": AFTER_EXP3,
     # 4 (not adopted): index each "##" section instead of whole documents.
-    "sections": {"rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "words", "index_unit": "section"},
+    "sections": {**AFTER_EXP3, "index_unit": "section"},
     # 5 (superseded by 7): reserve 8 of the 12 reranker candidates and 4 of the 6 delivered docs for
     # runbooks (best runbooks first); postmortems fill the rest.
     "runbook_quota": {**AFTER_EXP3, "runbook_quota": (8, 4)},
