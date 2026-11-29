@@ -48,6 +48,18 @@ jobs:
             echo "::error::The server is $state. Start it with scripts/aws/start.ps1, then re-run this workflow."
             exit 1
           fi
+          # A server that just started or was rebuilt needs a moment before
+          # Session Manager can reach it.
+          for _ in $(seq 1 60); do
+            ping=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE_ID" \
+              --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null || true)
+            [ "$ping" = "Online" ] && break
+            sleep 10
+          done
+          if [ "$ping" != "Online" ]; then
+            echo "::error::Session Manager cannot reach $INSTANCE_ID (status: $ping)."
+            exit 1
+          fi
 
       - name: Log in to ECR
         uses: aws-actions/amazon-ecr-login@v2
@@ -98,6 +110,8 @@ jobs:
               "executionTimeout": ["1200"],
               "commands": [
                 "set -e",
+                "cloud-init status --wait >/dev/null 2>&1 || true",
+                "docker compose version >/dev/null || { echo 'Docker Compose is missing: the first boot did not finish (see /var/log/cloud-init-output.log)' >&2; exit 1; }",
                 "install -d -m 0700 /opt/rootcause/app",
                 "aws s3 cp --recursive s3://$OPS_BUCKET/deploy/$GITHUB_SHA/ /opt/rootcause/app/ --region $AWS_REGION --only-show-errors",
                 "chmod 700 /opt/rootcause/app/*.sh",

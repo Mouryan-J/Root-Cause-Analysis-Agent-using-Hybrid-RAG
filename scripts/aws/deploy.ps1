@@ -47,8 +47,13 @@ Write-Host "== upload the deploy bundle"
 Invoke-Native aws s3 cp (Join-Path $RepoRoot 'infra\server') "s3://$($o.ops_bucket)/deploy/$Tag/" --recursive --region $o.region --only-show-errors
 
 Write-Host "== deploy on the server"
+# A server Terraform just created (or rebuilt) needs a minute before Session
+# Manager reaches it and its first boot has installed Docker and Compose.
+Wait-SsmOnline $o 600
 Invoke-OnInstance -Comment "rootcause deploy $Tag" -Commands @(
     'set -e'
+    'cloud-init status --wait >/dev/null 2>&1 || true'
+    "docker compose version >/dev/null || { echo 'Docker Compose is missing: the first boot did not finish (see /var/log/cloud-init-output.log)' >&2; exit 1; }"
     'install -d -m 0700 /opt/rootcause/app'
     "aws s3 cp --recursive s3://$($o.ops_bucket)/deploy/$Tag/ /opt/rootcause/app/ --region $($o.region) --only-show-errors"
     'chmod 700 /opt/rootcause/app/*.sh'

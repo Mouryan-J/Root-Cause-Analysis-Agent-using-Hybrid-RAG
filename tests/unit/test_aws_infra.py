@@ -121,6 +121,26 @@ def test_deploy_workflow_uses_oidc_and_no_stored_aws_keys():
     assert not re.search(r"aws-access-key-id|aws-secret-access-key|AWS_SECRET_ACCESS_KEY", text)
 
 
+def test_deploys_wait_for_a_new_servers_first_boot():
+    # Found by the 2026-11-29 rebuild test: a server Terraform just created needs
+    # Session Manager and its first boot (Docker, Compose) before a deploy runs.
+    ps1 = (ROOT / "scripts" / "aws" / "deploy.ps1").read_text(encoding="utf-8")
+    assert ps1.index("Wait-SsmOnline") < ps1.index("Invoke-OnInstance")
+    wf_text = (ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    assert "describe-instance-information" in wf_text
+    for text in (ps1, wf_text):
+        assert "cloud-init status --wait" in text
+        assert "docker compose version" in text
+
+    # The workflow's Session Manager request must still be valid JSON.
+    steps = yaml.safe_load(wf_text)["jobs"]["deploy"]["steps"]
+    run = next(s["run"] for s in steps if s.get("name") == "Deploy on the server (Session Manager)")
+    body = run.split("<<EOF\n", 1)[1].split("\nEOF", 1)[0]
+    request = json.loads(re.sub(r"\$\{[^}]*\}|\$[A-Z_]+", "x", body))
+    commands = request["Parameters"]["commands"]
+    assert commands[0] == "set -e" and commands[1].startswith("cloud-init status --wait")
+
+
 def test_terraform_state_and_values_are_gitignored_and_scripts_keep_lf():
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for pattern in ("*.tfstate", "terraform.tfvars", "**/.terraform/"):
@@ -140,6 +160,8 @@ def test_aws_scripts_hide_native_errors_only_through_the_helper():
     for path in scripts.glob("*.ps1"):
         text = path.read_text(encoding="utf-8").replace(helper, "")
         code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        # Single-quoted strings are shell commands sent to the server, not PowerShell.
+        code = re.sub(r"'[^'\n]*'", "''", code)
         assert not re.search(r"2>\s*(\$null|&1)", code), path.name
         # 5.1 can also prefix text it pipes into a program with a byte-order
         # mark, which corrupts a password sent to `docker login --password-stdin`.

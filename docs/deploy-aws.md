@@ -161,14 +161,28 @@ The containers restart by themselves when the server starts.
 
 Rebuild the server without touching the backups, images or secrets (they live
 in S3, ECR and Parameter Store, outside the server); the Elastic IP, and so the
-CloudFront link, stays the same:
+CloudFront link, stays the same. Tested on 2026-11-29: the restored database
+matched the old one row for row, and `verify.ps1` passed.
 
 ```powershell
-.\scripts\aws\backup.ps1
-cd infra\terraform; terraform apply -replace="aws_instance.app"; cd ..\..
-.\scripts\aws\deploy.ps1
-.\scripts\aws\restore.ps1 -Key backups/rootcause-<time>.dump
+.\scripts\aws\backup.ps1                  # note the key of the backup it lists
+cd infra\terraform
+terraform plan -replace="aws_instance.app" -out rootcause.tfplan
+terraform apply rootcause.tfplan
+cd ..\..
+.\scripts\aws\deploy.ps1                  # waits for the new server's first boot (about a minute)
+.\scripts\aws\restore.ps1 -Key backups/rootcause-<time>.dump   # asks you to type "restore"
+.\scripts\aws\verify.ps1
 ```
+
+The plan should show `2 to add, 1 to change, 2 to destroy`: the server and
+its Elastic IP attachment are replaced, and the GitHub deploy role's policy is
+updated to the new server. Nothing else should change.
+
+The new server has a new instance ID. Update the `EC2_INSTANCE_ID` repository
+variable in GitHub (`terraform output instance_id`) before the next **Deploy to
+AWS** run. To redeploy exactly the images that were running instead of
+building again, pass their tag: `.\scripts\aws\deploy.ps1 -Tag <tag>`.
 
 `terraform destroy` removes everything except the backup bucket while it holds
 backups (`force_destroy` is off, to protect them).
