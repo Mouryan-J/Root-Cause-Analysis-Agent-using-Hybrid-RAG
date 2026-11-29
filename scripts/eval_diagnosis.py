@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -232,6 +233,8 @@ def main() -> int:
         n_incidents=len(incidents), vectors_on=vectors_on, already_done=len(done), to_run=len(tasks),
         retrieval_experiment=args.retrieval_experiment, retriever_settings=retriever_settings(retriever),
         incidents_file=args.incidents_file.resolve().relative_to(REPO_ROOT).as_posix(),
+        # Proves which version of the incidents ran (line endings normalized).
+        incidents_sha256=hashlib.sha256(args.incidents_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
     )
     _append(args.out, {"_meta": meta})
     print(f"Model {model} | {len(incidents)} incidents x {configs} x {args.runs} runs | "
