@@ -50,7 +50,7 @@ Next: Phase 12 — Tests (pytest)
 
 ## Architecture decisions (do not revisit)
 - Star topology: workers never talk to each other, all via coordinator
-- 4 databases: PostgreSQL (records), Redis (cache), Qdrant (vectors), Neo4j (graph)
+- 2 databases: PostgreSQL (records, the job queue, and vectors via pgvector) and Neo4j (graph). Redis and Qdrant were removed in Phase 4 of the restart; the analysis runs in a separate worker (python -m rootcause.worker)
 - Model routing: gpt-4o-mini for agents, claude-haiku-5-5 for RCA synthesis
 - Hybrid RAG: BM25 + dense vectors fused with RRF, then Cohere reranker
 

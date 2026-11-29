@@ -13,6 +13,7 @@ import logging
 
 from pydantic import BaseModel, Field, model_validator
 
+from rootcause.agents.logs import log_excerpt
 from rootcause.agents.state import IncidentState
 from rootcause.core.config import get_settings
 from rootcause.rag.excerpt import make_excerpt
@@ -87,17 +88,47 @@ def _evidence_grounded(evidence: str, source_lines: list[str]) -> bool:
     ev = _normalize(evidence)
     if sum(c.isalnum() for c in ev) < MIN_EVIDENCE_ALNUM:
         return False
-    for line in source_lines:
-        line_n = _normalize(line)
-        if not line_n:
-            continue
-        if ev in line_n:
-            return True
-        if len(line_n) >= MIN_SOURCE_CHARS_FOR_CONTAINMENT and line_n in ev:
-            return True
-        if difflib.SequenceMatcher(None, ev, line_n).ratio() >= GROUNDING_MATCH_THRESHOLD:
-            return True
-    return False
+    return any(_line_matches(ev, line) for line in source_lines)
+
+
+def _line_matches(ev_normalized: str, line: str, fuzzy: bool = True) -> bool:
+    """The grounding rule for one source line (``ev_normalized`` is already normalized).
+    ``fuzzy=False`` accepts only containment, for attributing evidence precisely."""
+    line_n = _normalize(line)
+    if not line_n:
+        return False
+    if ev_normalized in line_n:
+        return True
+    if len(line_n) >= MIN_SOURCE_CHARS_FOR_CONTAINMENT and line_n in ev_normalized:
+        return True
+    return fuzzy and difflib.SequenceMatcher(None, ev_normalized, line_n).ratio() >= GROUNDING_MATCH_THRESHOLD
+
+
+def locate_evidence(evidence: str, state: IncidentState, docs: list[dict]) -> dict | None:
+    """Where a piece of evidence came from, so the UI can link to it.
+
+    Uses the grounding rule above: first an exact (containment) match in any
+    source, then a fuzzy one, so a loose resemblance to one source never wins
+    over an exact quote of another. Returns {"kind": "log", "line": n}
+    (1-based), {"kind": "metric", "key": k}, {"kind": "title" | "description" |
+    "graph"}, {"kind": "document", "doc_id": id}, or None if no source matches.
+    """
+    ev = _normalize(evidence)
+    if sum(c.isalnum() for c in ev) < MIN_EVIDENCE_ALNUM:
+        return None
+    sources: list[tuple[dict, list[str]]] = [
+        ({"kind": "log", "line": n}, [line]) for n, line in enumerate((state.get("logs") or "").splitlines(), 1)
+    ]
+    sources += [({"kind": "metric", "key": str(k)}, [f"{k}: {v}"]) for k, v in (state.get("metrics") or {}).items()]
+    sources += [({"kind": f}, str(state.get(f) or "").splitlines()) for f in ("title", "description")]
+    graph = {"service": state.get("service"), "service_graph": state.get("service_graph")}
+    sources.append(({"kind": "graph"}, _grounding_sources(graph, [])))
+    sources += [({"kind": "document", "doc_id": d["doc_id"]}, [d.get("excerpt", "")]) for d in docs]
+    for fuzzy in (False, True):
+        for ref, lines in sources:
+            if any(_line_matches(ev, line, fuzzy) for line in lines):
+                return ref
+    return None
 
 
 def _grounding_sources(state: IncidentState, docs: list[dict]) -> list[str]:
@@ -227,7 +258,7 @@ def rca_node(state: IncidentState) -> dict:
         if state.get("key_signals"):
             incident_text += f"Key signals: {', '.join(state['key_signals'])}\n"
         if state.get("logs"):
-            incident_text += f"\nLogs:\n{state['logs'][:2000]}\n"
+            incident_text += f"\nLogs:\n{log_excerpt(state['logs'])}\n"
         if state.get("metrics"):
             incident_text += f"\nMetrics: {state['metrics']}\n"
 

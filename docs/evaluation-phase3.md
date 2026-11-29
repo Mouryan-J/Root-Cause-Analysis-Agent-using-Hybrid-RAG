@@ -295,3 +295,24 @@ The retrieval-only configuration shows the same pattern (relevant runbook
   improvement belongs in how remediation uses the runbook (for example,
   conditioning steps on the RCA's identified cause and flagging steps that
   contradict the evidence), measured on the same diagnosis benchmark.
+
+## Phase 4: vectors moved to Postgres (pgvector)
+
+The plan's last retrieval item, done with the same discipline: one change
+(`vector_store` from `qdrant` to `pgvector`), measured on the 126 dev queries
+against the Phase 3 setup run with identical code minutes earlier
+(`retrieval_phase3_final_dev.jsonl` vs `retrieval_pgvector_dev.jsonl`).
+
+| Dev | Recall@1 | Recall@3 | MRR | Identical ranked lists |
+|---|---|---|---|---|
+| Production, Qdrant | 81.8% | 92.1% | 0.865 | |
+| Production, pgvector | 81.8% | 92.1% | 0.865 | 126 of 126 |
+| Hybrid (no rerank), Qdrant | 61.9% | 73.8% | 0.679 | |
+| Hybrid (no rerank), pgvector | 61.9% | 73.8% | 0.679 | 119 of 126 (same first result in all 126) |
+
+The seven hybrid differences are reorderings below the top result (pgvector
+searches exactly, Qdrant approximately) and change no metric. pgvector is now
+the default (`VECTOR_STORE`), so the app needs one database for records, jobs
+and vectors; Qdrant remains available as `VECTOR_STORE=qdrant`. The vector
+index is rebuilt automatically when the corpus or the embedding settings
+change (`src/rootcause/rag/vector_store.py`).

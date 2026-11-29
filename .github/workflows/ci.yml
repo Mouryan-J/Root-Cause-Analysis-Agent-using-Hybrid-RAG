@@ -12,7 +12,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector: the vector-store tests create the extension.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -26,7 +27,8 @@ jobs:
           --health-retries 10
 
     env:
-      # Enables tests/integration/test_postgres.py (skipped when unset).
+      # Enables tests/integration/test_postgres.py (skipped when unset): the job
+      # queue, the worker, feedback and pgvector against a real database.
       TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/rootcause_test
 
     steps:

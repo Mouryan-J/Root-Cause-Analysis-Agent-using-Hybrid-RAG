@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,13 +31,14 @@ class Settings(BaseSettings):
             return v.replace("postgresql://", "postgresql+asyncpg://", 1)
         return v
 
-    # Redis
-    redis_url: str = Field(default="redis://localhost:6379")
 
     # Qdrant Cloud
     qdrant_url: str = Field(default="", description="Qdrant Cloud URL, e.g. https://xxx.qdrant.io:6333")
     qdrant_api_key: str = Field(default="", description="Qdrant Cloud API key")
     qdrant_collection: str = Field(default="rootcause_runbooks")
+    # Where retrieval keeps its vectors: "pgvector" (tables in DATABASE_URL's
+    # Postgres, which needs the pgvector extension) or "qdrant" (QDRANT_URL).
+    vector_store: Literal["pgvector", "qdrant"] = Field(default="pgvector")
 
     # Neo4j
     neo4j_uri: str = Field(default="bolt://localhost:7687")

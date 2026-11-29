@@ -11,6 +11,7 @@ import logging
 
 from pydantic import BaseModel
 
+from rootcause.agents.logs import log_excerpt
 from rootcause.agents.state import IncidentState
 from rootcause.core.config import get_settings
 
@@ -67,7 +68,7 @@ def triage_node(state: IncidentState) -> dict:
             f"Description: {state.get('description')}"
         )
         if state.get("logs"):
-            incident_text += f"\n\nLogs (truncated):\n{state['logs'][:2000]}"
+            incident_text += f"\n\nLogs (truncated):\n{log_excerpt(state['logs'])}"
         if state.get("metrics"):
             incident_text += f"\n\nMetrics: {state['metrics']}"
 

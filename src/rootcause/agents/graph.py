@@ -12,6 +12,7 @@ Flow:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from langgraph.graph import END, StateGraph  # type: ignore[import]
@@ -72,6 +73,26 @@ def _build_graph() -> Any:
 _graph = _build_graph()
 
 
+StepCallback = Callable[[str, str, IncidentState], Awaitable[None]]
+
+
+def step_detail(step: str, state: IncidentState) -> str:
+    """One line describing what a finished step produced, for the progress view."""
+    if step == "triage":
+        return f"category: {state.get('incident_category') or 'unknown'}"
+    if step == "retrieval":
+        docs = state.get("retrieved_docs") or []
+        deps = len((state.get("service_graph") or {}).get("depends_on") or [])
+        return f"{len(docs)} document{'s' if len(docs) != 1 else ''}, {deps} dependencies"
+    if step == "rca":
+        n = len(state.get("root_causes") or [])
+        return f"{n} hypothes{'es' if n != 1 else 'is'}" + (" (fallback)" if state.get("fallback") else "")
+    if step == "remediation":
+        n = len(state.get("remediation_steps") or [])
+        return f"{n} step{'s' if n != 1 else ''}"
+    return ""
+
+
 async def run_analysis(
     incident_id: uuid.UUID,
     title: str,
@@ -80,8 +101,12 @@ async def run_analysis(
     severity: str,
     logs: str | None = None,
     metrics: dict | None = None,
+    on_step: StepCallback | None = None,
 ) -> IncidentState:
-    """Run the full analysis pipeline and return the final state."""
+    """Run the full analysis pipeline and return the final state.
+
+    ``on_step(step, "running" | "done", state)`` is awaited as each pipeline
+    step starts and finishes, for live progress."""
     initial: IncidentState = {
         "incident_id": str(incident_id),
         "title": title,
@@ -113,7 +138,23 @@ async def run_analysis(
 
     log.info("analysis_started", incident_id=str(incident_id), service=service)
     invoke_config = {"callbacks": callbacks} if callbacks else {}
-    final: IncidentState = await _graph.ainvoke(initial, config=invoke_config)
+    final: IncidentState = initial
+    done: set[str] = set()
+    running: str | None = None
+    # stream_mode="values" yields the full state after every node, so a new
+    # next_worker marks a step started and a new completed_steps entry marks it done.
+    async for state in _graph.astream(initial, config=invoke_config, stream_mode="values"):
+        final = state
+        if on_step is None:
+            continue
+        for step in state.get("completed_steps") or []:
+            if step not in done:
+                done.add(step)
+                await on_step(step, "done", state)
+        nxt = state.get("next_worker")
+        if nxt in _PIPELINE and nxt not in done and nxt != running:
+            running = nxt
+            await on_step(nxt, "running", state)
     log.info(
         "analysis_complete",
         incident_id=str(incident_id),

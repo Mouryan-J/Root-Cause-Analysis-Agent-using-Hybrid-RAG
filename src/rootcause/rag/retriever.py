@@ -14,6 +14,7 @@ from rank_bm25 import BM25Okapi
 
 from rootcause.rag.chunking import split_sections
 from rootcause.rag.loader import Document, load_corpus
+from rootcause.rag.vector_store import PgVectorStore
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +66,11 @@ BM25_TOKENIZER = "words"
 # "document" indexes whole documents; "section" indexes each "##" section.
 INDEX_UNIT = "document"
 SECTIONS_COLLECTION = "rootcause_sections"
+
+# Vector index: the first EMBED_CHARS of each unit, embedded with Cohere.
+VECTOR_STORE = "pgvector"
+EMBED_CHARS = 2048
+EMBEDDING_ID = f"cohere:embed-english-v3.0:search_document:{EMBED_CHARS}"
 
 # How many fused candidates the reranker scores (production: 2 x the 6 docs
 # delivered). Vector search returns 2 x this many docs into the fusion.
@@ -167,6 +173,10 @@ class HybridRetriever:
         self.runbook_quota: tuple[int, int] | None = RUNBOOK_QUOTA
         # search(): "fixed" delivers top_k docs; "adaptive" applies adaptive_cut().
         self.cutoff: str = CUTOFF
+        # Where the vectors live: "pgvector" (the app's Postgres) or "qdrant".
+        # get_retriever() applies the VECTOR_STORE setting. Read at _init.
+        self.vector_store: str = VECTOR_STORE
+        self._pgvector: PgVectorStore | None = None
 
     def _tokens(self, text: str) -> list[str]:
         return TOKENIZERS[self.tokenizer](text)
@@ -204,21 +214,45 @@ class HybridRetriever:
         self._initialized = True
 
     def _try_init_vectors(self) -> None:
+        from rootcause.core.config import get_settings
+
+        settings = get_settings()
+        missing = "COHERE_API_KEY" if not settings.cohere_api_key else None
+        if self.vector_store == "qdrant" and not settings.qdrant_url:
+            missing = "QDRANT_URL" if missing is None else f"{missing} and QDRANT_URL"
+        if missing:
+            log.warning("Vector search disabled: %s is not set. Retrieval is BM25-only.", missing)
+            return
+        self._cohere_api_key = settings.cohere_api_key
+        if self.vector_store == "pgvector":
+            self._try_init_pgvector(settings.database_url)
+        elif self.vector_store == "qdrant":
+            self._try_init_qdrant(settings)
+        else:
+            raise ValueError(f"unknown vector_store {self.vector_store!r}")
+
+    def _try_init_pgvector(self, database_url: str) -> None:
+        try:
+            store = PgVectorStore(database_url, name=self.index_unit)
+            built = store.ensure_index(
+                [self._docs[doc].doc_id for doc, _ in self._units],
+                [text[:EMBED_CHARS] for _, text in self._units],
+                lambda texts: _cohere_embed(texts, api_key=self._cohere_api_key),
+                embedding_id=EMBEDDING_ID,
+            )
+            if not built:
+                log.error("Vector search disabled: Cohere embedding of the corpus failed. Retrieval is BM25-only.")
+                return
+            self._pgvector = store
+            self._use_vectors = True
+        except Exception:
+            log.exception("Vector search disabled: pgvector setup failed. Retrieval is BM25-only.")
+            self._use_vectors = False
+
+    def _try_init_qdrant(self, settings) -> None:
         try:
             from qdrant_client import QdrantClient
             from qdrant_client.models import Distance, PointStruct, VectorParams
-
-            from rootcause.core.config import get_settings
-
-            settings = get_settings()
-            if not settings.qdrant_url or not settings.cohere_api_key:
-                log.warning(
-                    "Vector search disabled: QDRANT_URL or COHERE_API_KEY is not set. "
-                    "Retrieval is BM25-only."
-                )
-                return
-
-            self._cohere_api_key = settings.cohere_api_key
 
             # Use sync client in background thread
             client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None)
@@ -228,7 +262,7 @@ class HybridRetriever:
             if self._qdrant_collection not in existing:
                 log.info("Indexing %d %s units into Qdrant via Cohere embeddings...", len(self._units), self.index_unit)
                 embeddings = _cohere_embed(
-                    [text[:2048] for _, text in self._units],
+                    [text[:EMBED_CHARS] for _, text in self._units],
                     api_key=self._cohere_api_key,
                 )
                 if embeddings is None:
@@ -308,7 +342,7 @@ class HybridRetriever:
         bm25_ranking = self._doc_ranking(sorted(range(len(self._units)), key=lambda u: unit_scores[u], reverse=True))
         rankings: list[list[int]] = [bm25_ranking]
 
-        if self._use_vectors and self._cohere_api_key and hasattr(self, "_qdrant_sync"):
+        if self._use_vectors and self._cohere_api_key and (self._pgvector or hasattr(self, "_qdrant_sync")):
             # Ask for enough units to cover about vector_depth distinct documents.
             units_per_doc = max(1, round(len(self._units) / max(1, len(self._docs))))
             depth = vector_depth or top_k * 2
@@ -349,6 +383,8 @@ class HybridRetriever:
                 self.vector_failures += 1
                 log.error("Vector query failed: Cohere query embedding failed. This query is BM25-only.")
                 return []
+            if self._pgvector is not None:
+                return self._pgvector.query(query_vec[0], limit)
             response = self._qdrant_sync.query_points(
                 collection_name=self._qdrant_collection,
                 query=query_vec[0],
@@ -358,7 +394,7 @@ class HybridRetriever:
             return [p.id for p in response.points if isinstance(p.id, int)]
         except Exception:
             self.vector_failures += 1
-            log.exception("Vector query failed: Qdrant query_points raised. This query is BM25-only.")
+            log.exception("Vector query failed: the %s query raised. This query is BM25-only.", self.vector_store)
             return []
 
     def rerank(
@@ -408,7 +444,11 @@ _retriever: HybridRetriever | None = None
 
 
 def get_retriever() -> HybridRetriever:
+    """The process-wide retriever, with the VECTOR_STORE setting applied."""
     global _retriever
     if _retriever is None:
+        from rootcause.core.config import get_settings
+
         _retriever = HybridRetriever()
+        _retriever.vector_store = get_settings().vector_store
     return _retriever

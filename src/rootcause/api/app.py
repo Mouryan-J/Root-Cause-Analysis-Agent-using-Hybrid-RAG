@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from rootcause.api.routes import graph, health, incidents
+from rootcause.api.routes import documents, graph, health, incidents, samples
 from rootcause.core.config import get_settings
 from rootcause.core.logging import configure_logging, get_logger
 from rootcause.core.security import validate_security_settings
@@ -13,19 +13,15 @@ from rootcause.core.telemetry import init_otel
 from rootcause.db import (
     close_neo4j,
     close_postgres,
-    close_qdrant,
-    close_redis,
     init_neo4j,
     init_postgres,
-    init_qdrant,
-    init_redis,
 )
 
 logger = get_logger(__name__)
 
+# The API serves requests and stores incidents; the analysis itself runs in the
+# worker (python -m rootcause.worker), which needs the graph and the vectors.
 _OPTIONAL_DBS = [
-    ("Redis", init_redis, close_redis),
-    ("Qdrant", init_qdrant, close_qdrant),
     ("Neo4j", init_neo4j, close_neo4j),
 ]
 
@@ -104,5 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(incidents.router)
     app.include_router(graph.router)
+    app.include_router(documents.router)
+    app.include_router(samples.router)
 
     return app

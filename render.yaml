@@ -1,3 +1,7 @@
+# Render Blueprint (legacy: Phase 5 moves the app to a private AWS server).
+# The analysis runs in a separate worker service; without it, incidents stay
+# queued. The database must allow the pgvector extension (Render's Postgres
+# does: the worker runs CREATE EXTENSION IF NOT EXISTS vector).
 databases:
   - name: rootcause-db
     databaseName: rootcause
@@ -5,11 +9,6 @@ databases:
     plan: free
 
 services:
-  - type: redis
-    name: rootcause-redis
-    plan: free
-    ipAllowList: []
-
   - type: web
     name: rootcause-api
     runtime: docker
@@ -21,17 +20,43 @@ services:
         fromDatabase:
           name: rootcause-db
           property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: rootcause-redis
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      # Required when APP_ENV=production: the API refuses to start unless
+      # API_SECRET_KEY is 32+ characters and CORS_ORIGINS lists the frontend origin.
+      # Secrets: set these in the Render dashboard, not here.
+      - key: API_SECRET_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: NEO4J_URI
+        sync: false
+      - key: NEO4J_USER
+        sync: false
+      - key: NEO4J_PASSWORD
+        sync: false
+
+  # Runs the analyses. Background workers are a paid Render plan.
+  - type: worker
+    name: rootcause-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: python -m rootcause.worker
+    plan: starter
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rootcause-db
           property: connectionString
       - key: APP_ENV
         value: production
       - key: LOG_LEVEL
         value: INFO
-
-      # Secrets — set these in the Render dashboard, not here
+      - key: VECTOR_STORE
+        value: pgvector
+      # Secrets: set these in the Render dashboard, not here.
       - key: OPENAI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY
@@ -41,18 +66,6 @@ services:
       - key: LANGFUSE_PUBLIC_KEY
         sync: false
       - key: LANGFUSE_SECRET_KEY
-        sync: false
-      # Required when APP_ENV=production: the API refuses to start unless
-      # API_SECRET_KEY is 32+ characters and CORS_ORIGINS lists the frontend origin.
-      - key: API_SECRET_KEY
-        sync: false
-      - key: CORS_ORIGINS
-        sync: false
-
-      # Optional external services (Qdrant Cloud, Neo4j Aura)
-      - key: QDRANT_URL
-        sync: false
-      - key: QDRANT_API_KEY
         sync: false
       - key: NEO4J_URI
         sync: false

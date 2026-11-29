@@ -16,15 +16,18 @@ A multi-agent AI system that investigates production incidents and produces rank
 ## Features
 
 - **Multi-agent RCA pipeline**: LangGraph supervisor routes through triage → retrieval → RCA → remediation agents in sequence
-- **Hybrid RAG retrieval**: BM25 + Qdrant vector search fused with Reciprocal Rank Fusion, a runbook-first candidate pool, Cohere rerank, and an adaptive cut that sends the RCA model only the documents worth reading (Recall@1 85% on held-out queries; see [Evaluation](#evaluation))
+- **Worker with a Postgres job queue**: the API stores the incident and a job in one transaction; a separate worker claims jobs with `FOR UPDATE SKIP LOCKED` and a lease, so a job survives a worker restart or crash, and a failed attempt is retried (up to 3)
+- **Live progress**: each agent step shows as pending, running or done, with its duration and a one-line result, while the analysis runs
+- **Clickable evidence and documents**: every piece of evidence links to its source (the log line, metric, graph edge or runbook it quotes); the runbooks and postmortems the analysis used open in a side panel
+- **Log file upload and sample incidents**: upload a log file of up to 1,000,000 characters (the agents read an excerpt that keeps the error and warning lines), or start from a sample incident
+- **Feedback**: thumbs up/down on the analysis, each root cause and each remediation step, with an optional note
+- **Hybrid RAG retrieval**: BM25 + pgvector search fused with Reciprocal Rank Fusion, a runbook-first candidate pool, Cohere rerank, and an adaptive cut that sends the RCA model only the documents worth reading (Recall@1 85% on held-out queries; see [Evaluation](#evaluation))
 - **Service dependency graph**: Neo4j graph of upstream/downstream service relationships, visualized on the results page
 - **Ranked root causes**: 1–3 hypotheses with confidence scores (0–100%), evidence citations, and contributing factors
-- **Remediation steps**: concrete, numbered fix steps referencing matched runbooks
-- **Live results polling**: results page updates every 2 seconds until analysis completes
 - **Incident history**: browse all past incidents with severity, status, and relative timestamps
 - **LLM observability**: every agent call traced in Langfuse with token counts and cost per incident
-- **Redis caching**: completed analyses cached for 30 minutes, eliminating repeat DB hits
-- **CI/CD**: GitHub Actions runs ruff lint, the unit tests, and API integration tests against a real PostgreSQL on every push
+- **Small footprint**: Postgres holds incidents, jobs, feedback and the vectors (pgvector), and Neo4j the service graph; there is no Redis or separate vector database
+- **CI/CD**: GitHub Actions runs ruff lint, the unit tests, and the queue, worker and API tests against a real PostgreSQL with pgvector on every push
 
 ---
 
@@ -66,12 +69,13 @@ The judges are LLMs on a different provider from the model they grade. A 20% sam
 
 ## How it works
 
-1. **Submit**: paste an incident title, affected service, severity, and raw logs into the form
-2. **Triage**: the Triage agent (gpt-4o-mini) classifies severity and extracts key signals to build a search query
-3. **Retrieve**: the Retrieval agent runs BM25 + Qdrant vector search in parallel, fuses the rankings with RRF, then Cohere reranks the top results; Neo4j is also queried for the service's upstream/downstream dependencies
-4. **Analyze**: the RCA agent (claude-haiku) reads the retrieved runbooks and dependency context to produce 1–3 ranked root cause hypotheses with confidence scores and evidence citations
-5. **Remediate**: the Remediation agent (gpt-4o-mini) writes numbered fix steps referencing the matched runbooks
-6. **Result**: the page polls every 2 seconds and renders the full report once complete; the service dependency graph is visualized inline; the result is cached in Redis for 30 minutes
+1. **Submit**: enter the incident (title, service, severity, description), paste or upload its logs, or pick a sample. The API saves the incident and queues a job in Postgres and returns at once
+2. **Claim**: a worker (`python -m rootcause.worker`) takes the job with a lease it keeps renewing; if the worker stops, the job goes back to the queue
+3. **Triage**: the Triage agent (gpt-4o-mini) classifies the incident and extracts key signals to build a search query
+4. **Retrieve**: BM25 and pgvector search, fused with RRF; 8 runbooks and 4 postmortems go to the Cohere reranker, and an adaptive cut keeps the documents worth reading. Neo4j adds the service's upstream/downstream dependencies
+5. **Analyze**: the RCA agent (Claude Haiku 5.5) reads the incident, documents and dependencies and writes 1–3 ranked root-cause hypotheses with evidence; evidence that matches no real input is dropped, and the rest is linked to its source
+6. **Remediate**: the Remediation agent (gpt-4o-mini) writes numbered fix steps
+7. **Result**: the page polls every second, showing each step as it runs, then the full report with clickable evidence, the documents used, the dependency graph and feedback buttons
 
 All past incidents are browsable in the history view.
 
@@ -79,59 +83,50 @@ All past incidents are browsable in the history view.
 
 ## Architecture
 
-![Architecture Diagram](docs/architecture.svg)
-
-<details>
-<summary>Mermaid diagram</summary>
-
 ```mermaid
 flowchart TD
-    User(["👤 User\nNext.js · Vercel"])
+    User(["👤 User\nNext.js frontend"])
 
-    subgraph API["FastAPI Backend · Render"]
+    subgraph API["FastAPI API"]
+        GW["Routes\nCORS · Auth · Logging"]
+    end
+
+    subgraph WK["Worker · python -m rootcause.worker"]
         direction TB
-        GW["API Gateway\nCORS · Auth · Logging"]
-
+        CL["Claim job\nSKIP LOCKED + lease"]
         subgraph LG["LangGraph Pipeline"]
             direction TB
             CO["Coordinator"]
             TR["Triage\ngpt-4o-mini"]
-            RT["Retrieval\nBM25 + Qdrant + Cohere"]
-            RC["RCA\nclaude-haiku"]
+            RT["Retrieval\nBM25 + pgvector + Cohere rerank"]
+            RC["RCA\nClaude Haiku 5.5"]
             RM["Remediation\ngpt-4o-mini"]
-
             CO --> TR --> CO
             CO --> RT --> CO
             CO --> RC --> CO
             CO --> RM --> CO
         end
-
-        GW --> LG
+        CL --> LG
     end
 
     subgraph DBs["Data Layer"]
-        PG[("PostgreSQL\nIncident records")]
-        RD[("Redis\nResult cache")]
-        QD[("Qdrant Cloud\nRunbook vectors")]
-        N4[("Neo4j Aura\nService graph")]
+        PG[("PostgreSQL + pgvector\nincidents · jobs · feedback · vectors")]
+        N4[("Neo4j\nService graph")]
     end
 
-    subgraph OBS["Observability"]
-        LF["Langfuse\nLLM tracing"]
-    end
+    LF["Langfuse\nLLM tracing"]
 
     User -- "POST /incidents/analyze" --> GW
-    RT -- "BM25 + vector search" --> QD
-    RT -- "Service dependencies" --> N4
-    LG -- "Store result" --> PG
-    LG -- "Cache result" --> RD
-    LG -- "Trace LLM calls" --> LF
-    GW -- "GET /incidents/:id" --> PG
-    GW -- "GET /incidents/:id (cached)" --> RD
-    API -- "Results + graph" --> User
+    GW -- "incident + job (one transaction)" --> PG
+    CL -- "claim · progress · results" --> PG
+    RT -- "vector search" --> PG
+    RT -- "service dependencies" --> N4
+    LG -- "trace LLM calls" --> LF
+    User -- "GET /incidents/:id (polls progress)" --> GW
+    GW -- "read" --> PG
 ```
 
-</details>
+The older `docs/architecture.svg` predates Phase 4 (it still shows Redis and Qdrant) and will be redrawn with the Phase 6 write-up.
 
 ---
 
@@ -139,16 +134,18 @@ flowchart TD
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 16, React 19, Tailwind CSS 4, deployed on Vercel |
-| Backend | Python 3.12, FastAPI, deployed on Render |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4 (standalone Docker image) |
+| Backend | Python 3.12, FastAPI API + a separate analysis worker |
+| Job queue | PostgreSQL table, `FOR UPDATE SKIP LOCKED`, leases, retries |
 | AI orchestration | LangGraph (supervisor/worker multi-agent) |
-| LLM | Claude Haiku via Anthropic API |
-| RAG retrieval | BM25 (rank-bm25) + Qdrant Cloud vectors + Cohere rerank |
+| LLM | Claude Haiku 5.5 (RCA), gpt-4o-mini (triage, remediation) |
+| RAG retrieval | BM25 (rank-bm25) + pgvector + Cohere rerank |
 | Embeddings | Cohere embed-english-v3.0 |
-| Database | PostgreSQL (SQLAlchemy async) |
-| Cache | Redis (optional, graceful fallback) |
-| Observability | OpenTelemetry + structlog |
-| CI | GitHub Actions (ruff lint + pytest) |
+| Database | PostgreSQL 16 with pgvector (SQLAlchemy async, psycopg for vectors) |
+| Graph | Neo4j |
+| Observability | Langfuse, OpenTelemetry, structlog |
+| Local stack | Docker Compose, every port bound to 127.0.0.1 |
+| CI | GitHub Actions (ruff lint + pytest against Postgres with pgvector) |
 
 ---
 
@@ -157,19 +154,23 @@ flowchart TD
 ```
 rootcause/
 ├── src/rootcause/
-│   ├── agents/          # LangGraph agents (triage, retrieval, rca, remediation, graph)
-│   ├── api/             # FastAPI routes, schemas, middleware
+│   ├── agents/          # LangGraph agents (triage, retrieval, rca, remediation, graph), log excerpts
+│   ├── api/             # FastAPI routes (incidents, feedback, documents, samples), schemas
 │   ├── core/            # Config, security, telemetry (Langfuse)
-│   ├── db/              # SQLAlchemy models, PostgreSQL, Redis, Neo4j clients
+│   ├── db/              # SQLAlchemy models (incidents, jobs, feedback), PostgreSQL, Neo4j
+│   ├── jobs/            # Postgres job queue and the analysis worker
 │   ├── evaluation/      # Eval harness: datasets, pipeline configs, judges, metrics, pricing
-│   └── rag/             # Corpus loader, hybrid retriever (BM25 + Qdrant, rerank, adaptive cut), chunking
+│   ├── rag/             # Corpus loader, hybrid retriever (BM25 + pgvector, rerank, adaptive cut)
+│   └── worker.py        # python -m rootcause.worker
 ├── frontend/
+│   ├── Dockerfile       # standalone Next.js image
 │   └── src/
 │       ├── app/         # Next.js pages (submit, results, history)
-│       ├── components/  # ResultsPoller, ServiceGraphView, form components
+│       ├── components/  # ResultsPoller, ProgressSteps, LogViewer, DocumentViewer, FeedbackButtons, ...
 │       └── lib/         # API client
 ├── data/
-│   ├── corpus/          # 252 runbooks and postmortems (source documents)
+│   ├── runbooks/, postmortems/  # 25 runbooks and 227 postmortems (source documents)
+│   ├── samples/         # sample incidents offered on the submit page (dev-split incidents)
 │   └── eval/
 │       ├── phase2/      # 220 retrieval queries, 50 diagnosis incidents, raw results, judge review sheet
 │       ├── phase3/      # raw results of every retrieval experiment and the held-out test run
@@ -188,25 +189,28 @@ rootcause/
 │   ├── evaluation-judges.md  # Judge prompts, verbatim
 │   └── evaluation.md         # Earlier benchmarks (superseded)
 └── tests/
-    ├── unit/            # config, auth + CORS, retrieval, excerpts, RCA parsing/grounding/retry, Redis fallback
-    └── integration/     # API tests: mocked DBs, and against a real PostgreSQL
+    ├── unit/            # config, auth + CORS, retrieval, excerpts, RCA grounding, evidence links, progress, deploy config
+    └── integration/     # API with mocked DBs; queue, worker, feedback and pgvector against a real PostgreSQL
 ```
 
 ---
 
 ## Running locally
 
-**Prerequisites:** Python 3.12+, [uv](https://github.com/astral-sh/uv), Node.js 20+, Docker (for PostgreSQL and the integration tests)
+The simplest way is Docker Compose (below). To run the pieces yourself:
+
+**Prerequisites:** Python 3.12+, [uv](https://github.com/astral-sh/uv), Node.js 20+, Docker (for PostgreSQL with pgvector, Neo4j and the integration tests)
 
 ```bash
 # Clone
 git clone https://github.com/Mouryan-J/RootCause.git
 cd RootCause
 
-# Backend
+# Backend: the API and the worker are separate processes
 cp .env.example .env          # fill in API keys; never commit .env
 uv sync --extra dev
-uv run python -m rootcause.main
+uv run python -m rootcause.main      # API on :8000
+uv run python -m rootcause.worker    # worker (separate terminal); without it, incidents stay queued
 
 # Frontend (separate terminal)
 cd frontend
@@ -221,8 +225,9 @@ npm run dev
 | `ANTHROPIC_API_KEY` | RCA agent (Claude Haiku). Required |
 | `OPENAI_API_KEY` | Triage, remediation and the eval judge (gpt-4o-mini). Required |
 | `COHERE_API_KEY` | Embeddings and reranking. Without it, retrieval is BM25-only |
-| `DATABASE_URL` | PostgreSQL, `postgresql+asyncpg://...`. Required |
-| `QDRANT_URL`, `QDRANT_API_KEY` | Vector search. Local Docker: `http://localhost:6333`, no key. The app ignores `QDRANT_HOST`/`QDRANT_PORT` |
+| `DATABASE_URL` | PostgreSQL, `postgresql+asyncpg://...`, with the pgvector extension available (image `pgvector/pgvector:pg16`). Required |
+| `VECTOR_STORE` | `pgvector` (default: vectors in `DATABASE_URL`'s Postgres, built automatically) or `qdrant` |
+| `QDRANT_URL`, `QDRANT_API_KEY` | Only with `VECTOR_STORE=qdrant`. The app ignores `QDRANT_HOST`/`QDRANT_PORT` |
 | `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Service dependency graph |
 | `APP_ENV` | `development` locally. Any other value turns on the two checks below |
 | `API_SECRET_KEY` | Bearer token for `/incidents` and `/graph`. May be empty only in development; otherwise it must be 32+ characters or the server refuses to start |
@@ -232,13 +237,22 @@ When `API_SECRET_KEY` is set, build the frontend with `NEXT_PUBLIC_AUTH_REQUIRED
 
 ### With Docker Compose
 
-The `api` container runs with `APP_ENV=production`, so `.env` needs `API_SECRET_KEY` (32+ characters) and `NEO4J_LOCAL_PASSWORD` (16+ characters, used for the local Neo4j container). Then:
+One command starts Postgres (with pgvector), Neo4j, a one-off job that seeds the dependency graph, the API, the worker and the frontend. Add these to `.env` first:
+
+| Variable | Value |
+|---|---|
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `COHERE_API_KEY` | your keys (used by the worker) |
+| `API_SECRET_KEY` | 32+ characters; the API runs with `APP_ENV=production` |
+| `POSTGRES_LOCAL_PASSWORD` | 16+ letters and digits, for the Postgres container |
+| `NEO4J_LOCAL_PASSWORD` | 16+ characters, for the Neo4j container |
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
-All ports are bound to `127.0.0.1`, so the databases are not reachable from other machines.
+Open http://localhost:3000, paste `API_SECRET_KEY` when the page asks for it, and pick a sample incident. The first start embeds the 252 documents into pgvector (one Cohere call); later starts reuse the index unless the documents change. Stopping the worker (`docker compose stop worker`) hands its current job back to the queue; it resumes when a worker starts again.
+
+All ports are bound to `127.0.0.1`, so nothing is reachable from other machines. The passwords apply only when the volumes are first created; `docker compose down -v` removes the data to start over.
 
 ---
 
@@ -255,7 +269,9 @@ The real-PostgreSQL integration tests (`tests/integration/test_postgres.py`) are
 
 ```bash
 docker run -d --name rootcause-test-pg -e POSTGRES_HOST_AUTH_METHOD=trust \
-  -e POSTGRES_DB=rootcause_test -p 127.0.0.1:55432:5432 postgres:16-alpine
+  -e POSTGRES_DB=rootcause_test -p 127.0.0.1:55432:5432 pgvector/pgvector:pg16
 TEST_DATABASE_URL=postgresql+asyncpg://postgres@127.0.0.1:55432/rootcause_test uv run pytest tests/ -v
 ```
+
+The tables are truncated before each test, so use a database that holds nothing else.
 

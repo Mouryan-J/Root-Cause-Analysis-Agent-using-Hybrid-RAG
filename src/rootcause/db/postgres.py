@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from rootcause.core.config import get_settings
@@ -10,6 +11,17 @@ log = get_logger(__name__)
 
 _engine = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+
+# Serializes schema setup when the API and the worker start at the same time:
+# concurrent CREATE TABLE in Postgres can fail on its catalog's unique index.
+SCHEMA_LOCK_ID = 727_101
+
+# Columns added after a table first shipped. create_all() creates missing
+# tables but never alters existing ones, so these keep older databases current.
+# Each statement must be idempotent.
+MIGRATIONS = (
+    "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS retrieved_docs JSON",
+)
 
 
 async def init_postgres() -> None:
@@ -21,7 +33,10 @@ async def init_postgres() -> None:
     from rootcause.db.models import Base
 
     async with _engine.begin() as conn:
+        await conn.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": SCHEMA_LOCK_ID})
         await conn.run_sync(Base.metadata.create_all)
+        for statement in MIGRATIONS:
+            await conn.execute(text(statement))
 
     log.info("postgres_ready")
 

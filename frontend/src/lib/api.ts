@@ -1,4 +1,14 @@
-import type { AnalysisResult, IncidentListItem, IncidentRequest, IncidentResponse, ServiceGraph } from '@/types/incident'
+import type {
+  AnalysisResult,
+  DocumentOut,
+  FeedbackItem,
+  FeedbackRequest,
+  IncidentListItem,
+  IncidentRequest,
+  IncidentResponse,
+  SampleIncident,
+  ServiceGraph,
+} from '@/types/incident'
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
@@ -8,48 +18,47 @@ function authHeaders(): Record<string, string> {
   return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
-export async function submitIncident(data: IncidentRequest): Promise<IncidentResponse> {
-  const res = await fetch(`${BASE_URL}/incidents/analyze`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(data),
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    cache: 'no-store',
+    ...init,
+    headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...authHeaders(), ...init.headers },
   })
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(`Submit failed (${res.status}): ${text}`)
+    throw new Error(`Request failed (${res.status}): ${text}`)
   }
-  return res.json() as Promise<IncidentResponse>
+  return res.json() as Promise<T>
+}
+
+export function submitIncident(data: IncidentRequest): Promise<IncidentResponse> {
+  return request('/incidents/analyze', { method: 'POST', body: JSON.stringify(data) })
 }
 
 export async function getServiceGraph(serviceName: string): Promise<ServiceGraph> {
-  const res = await fetch(`${BASE_URL}/graph/${encodeURIComponent(serviceName)}`, {
-    cache: 'no-store',
-    headers: authHeaders(),
-  })
-  if (!res.ok) return { depends_on: [], depended_on_by: [] }
-  return res.json() as Promise<ServiceGraph>
+  try {
+    return await request(`/graph/${encodeURIComponent(serviceName)}`)
+  } catch {
+    return { depends_on: [], depended_on_by: [] }
+  }
 }
 
-export async function listIncidents(limit = 20): Promise<IncidentListItem[]> {
-  const res = await fetch(`${BASE_URL}/incidents/?limit=${limit}`, {
-    cache: 'no-store',
-    headers: authHeaders(),
-  })
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Fetch failed (${res.status}): ${text}`)
-  }
-  return res.json() as Promise<IncidentListItem[]>
+export function listIncidents(limit = 20): Promise<IncidentListItem[]> {
+  return request(`/incidents/?limit=${limit}`)
 }
 
-export async function getIncident(id: string): Promise<AnalysisResult> {
-  const res = await fetch(`${BASE_URL}/incidents/${id}`, {
-    cache: 'no-store',
-    headers: authHeaders(),
-  })
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`Fetch failed (${res.status}): ${text}`)
-  }
-  return res.json() as Promise<AnalysisResult>
+export function getIncident(id: string): Promise<AnalysisResult> {
+  return request(`/incidents/${id}`)
+}
+
+export function getDocument(docId: string): Promise<DocumentOut> {
+  return request(`/documents/${encodeURIComponent(docId)}`)
+}
+
+export function listSamples(): Promise<SampleIncident[]> {
+  return request('/samples/')
+}
+
+export function sendFeedback(incidentId: string, body: FeedbackRequest): Promise<FeedbackItem[]> {
+  return request(`/incidents/${incidentId}/feedback`, { method: 'POST', body: JSON.stringify(body) })
 }

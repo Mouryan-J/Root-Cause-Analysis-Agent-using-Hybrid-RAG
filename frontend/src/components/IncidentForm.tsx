@@ -1,9 +1,9 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
-import { submitIncident } from '@/lib/api'
-import type { Severity } from '@/types/incident'
+import { useEffect, useRef, useState } from 'react'
+import { listSamples, submitIncident } from '@/lib/api'
+import type { SampleIncident, Severity } from '@/types/incident'
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low']
 
@@ -14,10 +14,26 @@ const SEVERITY_COLORS: Record<Severity, string> = {
   low: 'text-green-400',
 }
 
+// Matches the API's limit (MAX_LOG_CHARS). The analysis reads an excerpt that
+// keeps the error and warning lines, so large files are fine.
+const MAX_LOG_CHARS = 1_000_000
+
+const INPUT =
+  'w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:border-red-500 focus:outline-none'
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
 export default function IncidentForm() {
   const router = useRouter()
+  const fileInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [samples, setSamples] = useState<SampleIncident[]>([])
+  const [uploaded, setUploaded] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     title: '',
@@ -26,15 +42,59 @@ export default function IncidentForm() {
     severity: 'high' as Severity,
     started_at: new Date().toISOString().slice(0, 16),
     logs: '',
+    metrics: '',
   })
+
+  useEffect(() => {
+    listSamples().then(setSamples).catch(() => setSamples([]))
+  }, [])
 
   const set = (field: keyof typeof form) => (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => setForm((f) => ({ ...f, [field]: e.target.value }))
 
+  function loadSample(s: SampleIncident) {
+    setForm((f) => ({
+      ...f,
+      title: s.title,
+      description: s.description,
+      service: s.service,
+      severity: s.severity,
+      logs: s.logs ?? '',
+      metrics: s.metrics ? JSON.stringify(s.metrics, null, 2) : '',
+    }))
+    setUploaded(null)
+    setError(null)
+  }
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const text = await file.text()
+    if (text.length > MAX_LOG_CHARS) {
+      setError(`${file.name} is ${formatBytes(file.size)}; the limit is ${MAX_LOG_CHARS.toLocaleString()} characters.`)
+      return
+    }
+    setForm((f) => ({ ...f, logs: text }))
+    setUploaded(`${file.name} (${formatBytes(file.size)}, ${text.split('\n').length.toLocaleString()} lines)`)
+    setError(null)
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    let metrics: Record<string, unknown> | undefined
+    if (form.metrics.trim()) {
+      try {
+        const parsed = JSON.parse(form.metrics)
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error()
+        metrics = parsed
+      } catch {
+        setError('Metrics must be a JSON object, e.g. {"error_rate": 0.14}')
+        return
+      }
+    }
     setSubmitting(true)
     try {
       const { incident_id } = await submitIncident({
@@ -44,6 +104,7 @@ export default function IncidentForm() {
         severity: form.severity,
         started_at: new Date(form.started_at).toISOString(),
         logs: form.logs || undefined,
+        metrics,
       })
       router.push(`/incidents/${incident_id}`)
     } catch (err) {
@@ -54,6 +115,24 @@ export default function IncidentForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      {samples.length > 0 && (
+        <div className="rounded-lg border border-gray-800 bg-gray-900/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-widest text-gray-500 mb-3">Try a sample incident</p>
+          <div className="flex flex-wrap gap-2">
+            {samples.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => loadSample(s)}
+                className="rounded-md border border-gray-700 bg-gray-900 px-3 py-1.5 text-xs text-gray-300 hover:border-red-500 hover:text-gray-100 transition-colors"
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-gray-300 mb-1.5">Title</label>
@@ -62,28 +141,18 @@ export default function IncidentForm() {
             value={form.title}
             onChange={set('title')}
             placeholder="e.g. API gateway returning 502s on /checkout"
-            className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:border-red-500 focus:outline-none"
+            className={INPUT}
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-1.5">Service</label>
-          <input
-            required
-            value={form.service}
-            onChange={set('service')}
-            placeholder="e.g. payment-service"
-            className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:border-red-500 focus:outline-none"
-          />
+          <input required value={form.service} onChange={set('service')} placeholder="e.g. payment-service" className={INPUT} />
         </div>
 
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-1.5">Severity</label>
-          <select
-            value={form.severity}
-            onChange={set('severity')}
-            className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 focus:border-red-500 focus:outline-none"
-          >
+          <select value={form.severity} onChange={set('severity')} className={INPUT}>
             {SEVERITIES.map((s) => (
               <option key={s} value={s} className={SEVERITY_COLORS[s]}>
                 {s.charAt(0).toUpperCase() + s.slice(1)}
@@ -94,13 +163,7 @@ export default function IncidentForm() {
 
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-gray-300 mb-1.5">Started at</label>
-          <input
-            type="datetime-local"
-            required
-            value={form.started_at}
-            onChange={set('started_at')}
-            className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 focus:border-red-500 focus:outline-none"
-          />
+          <input type="datetime-local" required value={form.started_at} onChange={set('started_at')} className={INPUT} />
         </div>
 
         <div className="sm:col-span-2">
@@ -111,28 +174,59 @@ export default function IncidentForm() {
             value={form.description}
             onChange={set('description')}
             placeholder="Describe what happened, what was the impact, and any initial hypotheses…"
-            className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 focus:border-red-500 focus:outline-none resize-none"
+            className={`${INPUT} resize-none`}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="block text-sm font-medium text-gray-300">
+              Logs <span className="text-gray-500">(optional)</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="text-xs text-gray-400 hover:text-gray-200 transition-colors"
+            >
+              Upload a log file…
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".log,.txt,.json,.out,text/plain"
+              onChange={handleFile}
+              className="hidden"
+            />
+          </div>
+          {uploaded && <p className="mb-1.5 text-xs text-gray-500">Loaded {uploaded}</p>}
+          <textarea
+            rows={6}
+            value={form.logs}
+            onChange={(e) => {
+              set('logs')(e)
+              setUploaded(null)
+            }}
+            placeholder="Paste relevant log lines here, or upload a log file…"
+            className={`${INPUT} font-mono resize-y`}
           />
         </div>
 
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-gray-300 mb-1.5">
-            Logs <span className="text-gray-500">(optional)</span>
+            Metrics <span className="text-gray-500">(optional, JSON)</span>
           </label>
           <textarea
-            rows={6}
-            value={form.logs}
-            onChange={set('logs')}
-            placeholder="Paste relevant log lines here…"
-            className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-2.5 text-sm text-gray-100 placeholder-gray-600 font-mono focus:border-red-500 focus:outline-none resize-none"
+            rows={3}
+            value={form.metrics}
+            onChange={set('metrics')}
+            placeholder='{"error_rate_5xx": 0.14, "p99_latency_ms": 2900}'
+            className={`${INPUT} font-mono resize-y`}
           />
         </div>
       </div>
 
       {error && (
-        <p className="rounded-lg bg-red-950 border border-red-800 px-4 py-3 text-sm text-red-300">
-          {error}
-        </p>
+        <p className="rounded-lg bg-red-950 border border-red-800 px-4 py-3 text-sm text-red-300">{error}</p>
       )}
 
       <button

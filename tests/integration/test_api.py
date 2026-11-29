@@ -69,7 +69,7 @@ def test_analyze_accepts_valid_request(client):
     with (
         patch("rootcause.core.security.get_settings") as sec_mock,
         patch("rootcause.api.routes.incidents.get_session") as sess_mock,
-        patch("rootcause.api.routes.incidents.BackgroundTasks.add_task"),
+        patch("rootcause.api.routes.incidents.queue.enqueue", new_callable=AsyncMock) as enqueue,
     ):
         sec_mock.return_value.api_secret_key = ""
         sess_mock.return_value = mock_session
@@ -83,7 +83,43 @@ def test_analyze_accepts_valid_request(client):
         })
         assert resp.status_code == 202
         assert resp.json()["status"] == "queued"
-        mock_session.add.assert_called_once()
+        mock_session.add.assert_called_once()  # the incident
+        enqueue.assert_awaited_once()  # and its job, in the same session (transaction)
+        assert enqueue.await_args.args[0] is mock_session
+
+
+def test_analyze_rejects_logs_over_the_limit(client):
+    from rootcause.api.schemas.incident import MAX_LOG_CHARS
+
+    with patch("rootcause.core.security.get_settings") as sec_mock:
+        sec_mock.return_value.api_secret_key = ""
+        resp = client.post("/incidents/analyze", json={
+            "title": "t", "description": "d", "service": "s", "severity": "low",
+            "started_at": datetime.now(UTC).isoformat(), "logs": "x" * (MAX_LOG_CHARS + 1),
+        })
+    assert resp.status_code == 422
+
+
+def test_document_endpoint_serves_a_runbook(client):
+    with patch("rootcause.core.security.get_settings") as sec_mock:
+        sec_mock.return_value.api_secret_key = ""
+        resp = client.get("/documents/rb-001")
+        missing = client.get("/documents/RB-999")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["doc_id"] == "RB-001" and body["source"] == "runbook"
+    assert "## Remediation" in body["content"]
+    assert missing.status_code == 404
+
+
+def test_samples_endpoint_lists_sample_incidents(client):
+    with patch("rootcause.core.security.get_settings") as sec_mock:
+        sec_mock.return_value.api_secret_key = ""
+        resp = client.get("/samples/")
+    assert resp.status_code == 200
+    samples = resp.json()
+    assert len(samples) >= 3
+    assert all(s["title"] and s["service"] and s["description"] for s in samples)
 
 
 def test_get_incident_returns_404_for_unknown(client):
@@ -97,7 +133,6 @@ def test_get_incident_returns_404_for_unknown(client):
     with (
         patch("rootcause.core.security.get_settings") as sec_mock,
         patch("rootcause.api.routes.incidents.get_session") as sess_mock,
-        patch("rootcause.api.routes.incidents.get_redis", return_value=None),
     ):
         sec_mock.return_value.api_secret_key = ""
         sess_mock.return_value = mock_session

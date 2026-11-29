@@ -18,14 +18,19 @@ PHASE2_PRODUCTION: dict = {
     "vector_depth": None,
     "runbook_quota": None,
     "cutoff": "fixed",
+    "vector_store": "qdrant",  # every Phase 2 and Phase 3 run used Qdrant
 }
 # 1-3 applied in turn: the base that experiments 4-7 changed one thing on.
 AFTER_EXP3: dict = {**PHASE2_PRODUCTION, "rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "words"}
-# Production now: experiment 7 adopted after the dev diagnosis check.
-CURRENT: dict = {**AFTER_EXP3, "runbook_quota": (8, 4), "cutoff": "adaptive"}
+# Experiment 7, adopted after the dev diagnosis check; the Phase 3 held-out test
+# ran on exactly these settings (its results files call them "current").
+PHASE3_FINAL: dict = {**AFTER_EXP3, "runbook_quota": (8, 4), "cutoff": "adaptive"}
+# Production now: Phase 3 with the vectors in Postgres (pgvector) instead of Qdrant.
+CURRENT: dict = {**PHASE3_FINAL, "vector_store": "pgvector"}
 
 EXPERIMENTS: dict[str, dict] = {
     "current": CURRENT,
+    "phase3_final": PHASE3_FINAL,
     "after_exp3": AFTER_EXP3,
     "phase2_production": PHASE2_PRODUCTION,
     # 1 (adopted): the reranker sees the whole document instead of 512 chars.
@@ -42,7 +47,9 @@ EXPERIMENTS: dict[str, dict] = {
     # 6 (not adopted): the reranker scores 30 fused candidates instead of 12 (vector depth held at 24).
     "pool30": {**AFTER_EXP3, "candidate_pool": 30, "vector_depth": 24},
     # 7 (adopted): experiment 5 plus the adaptive cut (precision stage).
-    "quota_adaptive": {**AFTER_EXP3, "runbook_quota": (8, 4), "cutoff": "adaptive"},
+    "quota_adaptive": PHASE3_FINAL,
+    # Phase 4: the same retrieval with the vectors in pgvector; expected to match Qdrant.
+    "pgvector": CURRENT,
 }
 
 SETTING_NAMES = tuple(CURRENT)

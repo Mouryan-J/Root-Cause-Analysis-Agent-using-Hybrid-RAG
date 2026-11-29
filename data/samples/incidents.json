@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Payment latency after a cache failover",
+    "title": "payment-service /charge p95 latency 1.4s (baseline 220ms), success rate normal",
+    "description": "Charge requests on payment-service have been slow for about 30 minutes with no rise in failures. Database query volume from payment-service has roughly tripled.",
+    "service": "payment-service",
+    "severity": "high",
+    "logs": "[-50m] Maintenance: managed cache cluster primary failed over to a replacement node (platform team node-type migration)\n[-44m] Deploy: risk-engine v4.1.0 (changelog: new device-fingerprint scoring model)\n[-28m] Alert fired: payment-service /charge p95 above 800ms\npayment-service: WARN /charge p95 1410ms; db pool wait p95 880ms, pool 20/20 in use on 3 of 3 pods\npayment-service: WARN card-token cache miss rate 46% (baseline 4%), falling back to SQL lookup\npayment-service: INFO cache server memory limit 1.0GB, used 1.0GB, LRU eviction active (pre-failover node reported limit 4.0GB)\npayment-service: INFO cache evicted keys 9,800/min (baseline <50/min); cache GET p99 0.8ms\npayment-service: INFO SQL statements 2,750/s (baseline 900/s); per-statement p95 11ms (baseline 7ms); no lock waits over 50ms\npayment-service: INFO downstream service-to-service calls p99 95ms, error rate 0%\npayment-service: INFO charge request rate 410/s (baseline 390-430/s), approval rate 97.8% (normal)",
+    "metrics": {
+      "payment_charge_p95_latency_ms": 1410,
+      "payment_charge_p95_latency_baseline_ms": 220,
+      "cache_hit_rate_pct": 54,
+      "cache_evicted_keys_per_min": 9800,
+      "cache_memory_limit_gb": 1.0,
+      "cache_memory_limit_before_failover_gb": 4.0,
+      "sql_statements_per_s": 2750,
+      "sql_statement_p95_ms": 11,
+      "db_pool_wait_p95_ms": 880,
+      "downstream_service_call_p99_ms": 95
+    }
+  },
+  {
+    "name": "Order timeouts from a throttled dependency",
+    "title": "order-service POST /orders p99 4.1s, rising statement timeouts",
+    "description": "Order creation slowed sharply about 40 minutes ago and roughly 9% of orders now fail with timeouts; every step of order creation is slower, not one endpoint.",
+    "service": "order-service",
+    "severity": "high",
+    "logs": "[-55m] Platform policy rollout PR-2210: LimitRange defaults applied to StatefulSets in namespace 'data' (cpu limit 4 -> 1 where the pod spec sets none); affected pods restarted\n[-42m] order-service p99 latency starts rising\n[-30m] Scheduled job: nightly order-archive batch started (moves orders older than 2 years to cold storage; runs nightly, usually 25 min)\n[-12m] Alert fired: order-service POST /orders p99 above 2s\norder-service: ERROR create_order step=reserve_stock failed after 3000ms: canceling statement due to statement timeout (SQLSTATE 57014)\norder-service: WARN relational statement latency up across all statement types: pk lookup p99 180ms (baseline 3ms), insert p99 640ms (baseline 6ms)\norder-service: INFO lock waits in last 15m: 0, deadlocks: 0\ndb-exporter: INFO database server container: cpu usage 0.98 of 1.00 cores, cfs throttled 64% of periods since -55m (was <1%)\norder-service: INFO order-service cpu 31% of limit, throttled periods 1.2%\norder-service: INFO outbound internal service calls p99 85ms and 40ms (baseline 80/38ms)\norder-service: INFO request rate 410 rps (baseline 380-450 rps)\norder-archive: INFO 1.1M rows moved so far, committing in 5k-row batches on a separate connection",
+    "metrics": {
+      "create_order_p99_ms": 4100,
+      "create_order_p99_baseline_ms": 240,
+      "statement_timeout_errors_per_min": 37,
+      "db_server_cpu_throttled_periods_pct": 64,
+      "db_server_cpu_usage_cores": 0.98,
+      "db_server_cpu_limit_cores": 1,
+      "lock_waits_last_15m": 0,
+      "order_service_cpu_throttled_periods_pct": 1.2,
+      "internal_service_call_p99_ms": 85,
+      "request_rate_rps": 410
+    }
+  },
+  {
+    "name": "Notification sends failing since 06:00",
+    "title": "notification-service outbound send failures 100% since 06:00 UTC",
+    "description": "Since 06:00 UTC every outbound send through one internal downstream fails and is parked for retry; requests into notification-service still succeed.",
+    "service": "notification-service",
+    "severity": "high",
+    "logs": "[-2h10m] Deploy: notification-service v3.6.0 (changelog: base image debian 12.7 -> 12.8, refreshed ca-certificates bundle)\n[-14m] 06:00:00Z: first TLS failure on outbound sends\n[-9m] Alert fired: notification-service outbound send failure rate above 10%\nnotification-service: ERROR outbound send failed: tls: failed to verify certificate: x509: certificate has expired or is not yet valid: current time 2026-11-28T06:00:04Z is after 2026-11-28T06:00:00Z\nnotification-service: INFO peer certificate subject=CN=send-api.messaging.svc.cluster.local issuer=CN=platform-internal-ca notBefore=2026-10-29T06:00:00Z notAfter=2026-11-28T06:00:00Z\nnotification-service: INFO trust store check: platform-internal-ca present, valid until 2031-06-01; chain verifies apart from leaf validity\nnotification-service: INFO 1.1M outbound sends succeeded on v3.6.0 between 03:50Z and 05:59Z\nnotification-service: INFO inbound POST /v1/notify 200s steady at 1240/min, 0 TLS errors on ingress\nnotification-service: INFO key-value enqueue/dedup ops p99 2ms\nnotification-service: WARN 18420 sends parked in retry queue",
+    "metrics": {
+      "outbound_send_failure_rate_pct": 100,
+      "outbound_tls_verify_errors_per_min": 1310,
+      "inbound_request_success_rate_pct": 99.9,
+      "ingress_tls_errors_per_min": 0,
+      "kv_op_p99_ms": 2,
+      "retry_queue_depth": 18420,
+      "peer_cert_seconds_past_notafter": 840,
+      "trust_store_ca_days_to_expiry": 1646
+    }
+  },
+  {
+    "name": "Cart checkout returning 503s",
+    "title": "cart-service checkout submit failing, 503 rate 88%",
+    "description": "Almost every checkout submission has failed with 503 for about 25 minutes during the holiday-weekend peak; browsing and add-to-cart still work.",
+    "service": "cart-service",
+    "severity": "critical",
+    "logs": "[-40m] Mesh config push: cart-service sidecar outbound settings updated (connection pool max_requests 1024 -> 2048; health-check settings untouched)\n[-27m] Release completed for a downstream internal service: its /healthz now also verifies upstream card-network connectivity before returning 200\n[-25m] cart-service checkout submit 503s begin\n[-18m] Alert fired: checkout submit 503 rate above 5%\ncart-service: ERROR checkout submit cart=c-88121 coupon=BF2026 failed: downstream internal call 503 UH (no healthy upstream)\ncart-service-sidecar: WARN active health check timeout for upstream host 10.4.2.17:8443 GET /healthz after 1000ms (3/3 failures, host ejected)\ncart-service-sidecar: INFO outbound cluster for the checkout dependency: healthy hosts 0/6, ejected 6/6\ncart-service-sidecar: INFO health-check config for this cluster unchanged since 2026-10-02: timeout 1000ms, interval 5s, unhealthy_threshold 3\nops-debug: INFO from cart-service pod: tcp connect 10.4.2.17:8443 in 1ms; GET /healthz -> 200 in 1840ms; POST /v1/intents/preview -> 200 in 142ms\ncart-service: INFO key-value cart reads p99 2ms, relational cart writes p99 8ms\ncart-service: INFO add-to-cart and cart view success 99.9%",
+    "metrics": {
+      "checkout_submit_503_rate_pct": 88,
+      "upstream_healthy_hosts": 0,
+      "upstream_total_hosts": 6,
+      "health_check_timeout_ms": 1000,
+      "upstream_healthz_response_ms": 1840,
+      "upstream_healthz_response_baseline_ms": 4,
+      "upstream_api_response_p99_ms": 142,
+      "kv_read_p99_ms": 2,
+      "relational_write_p99_ms": 8,
+      "sidecar_connection_pool_usage_pct": 7
+    }
+  }
+]
