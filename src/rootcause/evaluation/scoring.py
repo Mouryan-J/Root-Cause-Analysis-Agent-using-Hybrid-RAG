@@ -1,6 +1,7 @@
 """Score one diagnosis run: judged accuracy and evidence precision."""
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from rootcause.agents.rca import _evidence_grounded, _grounding_sources
@@ -48,3 +49,25 @@ def judge_root_causes(incident: dict, root_causes: list[dict], judge: JudgeFn) -
         "top3_correct": any(j["matched_id"] == correct_id for j in judged),
         "correct_cause_id": correct_id,
     }
+
+
+def plan_checks(checks: dict, steps: list[str], summary: str = "") -> dict[str, bool]:
+    """Deterministic text checks on one remediation plan; True means it passed.
+
+    ``checks`` maps check names to regexes in four groups: "first_step" (must
+    match the first step), "required" (must match some step), "forbidden" (must
+    match no step) and "summary_forbidden" (must not match the summary). Used
+    for regression cases whose failure is a specific string, such as a runbook
+    example name copied into a command.
+    """
+    first = steps[0] if steps else ""
+    results: dict[str, bool] = {}
+    for name, pattern in (checks.get("first_step") or {}).items():
+        results[f"first step {name}"] = bool(re.search(pattern, first))
+    for name, pattern in (checks.get("required") or {}).items():
+        results[f"has {name}"] = any(re.search(pattern, s) for s in steps)
+    for name, pattern in (checks.get("forbidden") or {}).items():
+        results[f"no {name}"] = not any(re.search(pattern, s) for s in steps)
+    for name, pattern in (checks.get("summary_forbidden") or {}).items():
+        results[f"summary: no {name}"] = not re.search(pattern, summary or "")
+    return results

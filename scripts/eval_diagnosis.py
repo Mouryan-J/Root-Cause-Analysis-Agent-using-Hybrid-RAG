@@ -21,6 +21,7 @@ Usage:
     uv run python scripts/eval_diagnosis.py --runs 3
     uv run python scripts/eval_diagnosis.py --model claude-haiku-5-5 --runs 3
     uv run python scripts/eval_diagnosis.py --limit 3 --runs 1 --out data/eval/phase2/results/pilot.jsonl
+    uv run python scripts/eval_diagnosis.py --incidents-file data/eval/remediation/cases.jsonl --configs full
 """
 from __future__ import annotations
 
@@ -49,7 +50,7 @@ from rootcause.evaluation.pricing import (
     usage_cost,
 )
 from rootcause.evaluation.remediation_judge import judge_remediation
-from rootcause.evaluation.runinfo import run_metadata
+from rootcause.evaluation.runinfo import REPO_ROOT, run_metadata
 from rootcause.evaluation.scoring import evidence_precision, judge_root_causes
 from rootcause.rag.retriever import get_retriever
 
@@ -167,6 +168,8 @@ def main() -> int:
     parser.add_argument("--split", choices=["all", "dev", "test"], default="all")
     parser.add_argument("--limit", type=int, default=0, help="only the first N incidents (pilots)")
     parser.add_argument("--incidents", default="", help="comma-separated incident ids")
+    parser.add_argument("--incidents-file", type=Path, default=DIAGNOSIS_INCIDENTS_PATH,
+                        help="incidents to run (default: the Phase 2 diagnosis benchmark)")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--allow-bm25-only", action="store_true", help="run even if vector search is down")
@@ -207,7 +210,7 @@ def main() -> int:
         print("ERROR: vector search is off (QDRANT_URL / COHERE_API_KEY). Pass --allow-bm25-only to run anyway.")
         return 1
 
-    incidents = load_jsonl(DIAGNOSIS_INCIDENTS_PATH)
+    incidents = load_jsonl(args.incidents_file)
     if args.split != "all":
         incidents = [i for i in incidents if i["split"] == args.split]
     if args.incidents:
@@ -228,6 +231,7 @@ def main() -> int:
         kind="diagnosis", model=model, configs=configs, runs=args.runs, split=args.split,
         n_incidents=len(incidents), vectors_on=vectors_on, already_done=len(done), to_run=len(tasks),
         retrieval_experiment=args.retrieval_experiment, retriever_settings=retriever_settings(retriever),
+        incidents_file=args.incidents_file.resolve().relative_to(REPO_ROOT).as_posix(),
     )
     _append(args.out, {"_meta": meta})
     print(f"Model {model} | {len(incidents)} incidents x {configs} x {args.runs} runs | "
