@@ -7,6 +7,7 @@ import pytest
 
 from rootcause.agents import remediation
 from rootcause.agents.remediation import (
+    CONFIRMED_CONFIDENCE,
     MAX_DESCRIPTION_CHARS,
     MAX_DOCS,
     MAX_EVIDENCE_CHARS,
@@ -32,7 +33,7 @@ DEPLOY_EVIDENCE = (
 BATCH_EVIDENCE = "fulfillment-consumer: WARN batch of 500 records processed in 338s"
 
 
-SECTIONS = ("Incident", "Metrics", "Root Causes", "Contributing Factors", "Reference Runbooks")
+SECTIONS = ("Incident", "Metrics", "Root Causes", "Less Likely Causes", "Contributing Factors", "Reference Runbooks")
 
 
 @functools.cache
@@ -150,11 +151,36 @@ def test_root_cause_without_confidence_or_evidence_still_renders():
     assert causes.strip() == "1. cause A\n2. cause B"
 
 
+def test_low_confidence_causes_are_listed_apart_as_less_likely():
+    state = {**_kafka_state(), "root_causes": [
+        {"description": "primary cause", "confidence": 0.9, "evidence": [BATCH_EVIDENCE]},
+        {"description": "recent deploy may have changed pooling", "confidence": 0.3, "evidence": ["x"]},
+        {"description": "side effect: duplicate emails", "confidence": CONFIRMED_CONFIDENCE, "evidence": []},
+    ]}
+    prompt = build_prompt(state)
+    causes = _section(prompt, "Root Causes")
+    assert "1. primary cause (confidence: 90%)" in causes
+    assert "2. side effect: duplicate emails (confidence: 50%)" in causes
+    assert "recent deploy" not in causes
+    assert _section(prompt, "Less Likely Causes").strip() == "- recent deploy may have changed pooling (confidence: 30%)"
+
+
+def test_top_cause_counts_as_confirmed_even_at_low_confidence():
+    state = {**_kafka_state(), "root_causes": [
+        {"description": "best guess", "confidence": 0.4, "evidence": []},
+        {"description": "weaker guess", "confidence": 0.2, "evidence": []},
+    ]}
+    prompt = build_prompt(state)
+    assert _section(prompt, "Root Causes").strip() == "1. best guess (confidence: 40%)"
+    assert _section(prompt, "Less Likely Causes").strip() == "- weaker guess (confidence: 20%)"
+
+
 def test_missing_fields_get_explicit_placeholders():
     prompt = build_prompt({})
     assert _section(prompt, "Incident").split("Description:\n", 1)[1].strip() == "None provided."
     assert _section(prompt, "Metrics").strip() == "None provided."
     assert _section(prompt, "Root Causes").strip() == "Root cause undetermined."
+    assert _section(prompt, "Less Likely Causes").strip() == "None."
     assert _section(prompt, "Contributing Factors").strip() == "None identified."
     assert _section(prompt, "Reference Runbooks").strip() == "No runbooks retrieved."
 
@@ -169,7 +195,9 @@ def test_at_most_max_docs_documents_are_sent():
 def test_system_prompt_states_the_adaptation_rules():
     text = " ".join(SYSTEM_PROMPT.split())
     assert "roll it back or turn it off" in text
-    assert "Do not roll back a change the root causes do not blame" in text
+    assert "Do not roll back a change that no confirmed root cause blames" in text
+    assert "Do not act on the less likely causes" in text
+    assert "never guess a version number" in text
     assert "never copy an example name or value" in text
     assert "Never recommend setting something to the value it already has" in text
     assert "side effect" in text

@@ -27,8 +27,9 @@ SYSTEM_PROMPT = """\
 You are the on-call engineer writing the fix plan for one production incident.
 
 You are given the incident (its description, metrics and the evidence lines \
-the root cause analysis cited), the root causes the analysis found, \
-contributing factors, and reference runbooks.
+the root cause analysis cited), the root causes the analysis confirmed, less \
+likely causes it could not rule out, contributing factors, and reference \
+runbooks.
 
 Produce:
 - remediation_steps: at most 8 ordered steps, each a single actionable \
@@ -38,20 +39,24 @@ recurrence.
 fix. Lead with the cause and its fix, not with a workaround.
 
 Rules:
-1. Fix the root causes listed, not the symptoms. Every root cause, and every \
-side effect it caused (for example duplicate messages, emails or charges, \
-lost or corrupted data, a backlog), needs at least one step that deals with \
-it directly.
-2. If a root cause is a recent deploy, release, feature flag or config \
-change, the first step is to roll it back or turn it off, naming the last \
-good version or value when the incident gives it. Do not roll back a change \
-the root causes do not blame, even if it happened recently.
+1. Fix the confirmed root causes, not the symptoms. Every confirmed root \
+cause, and every side effect it caused (for example duplicate messages, \
+emails or charges, lost or corrupted data, a backlog), needs at least one \
+step that deals with it directly. Do not act on the less likely causes; at \
+most, add one step that checks one of them.
+2. If a confirmed root cause is a recent deploy, release, feature flag or \
+config change, the first step is to roll it back or turn it off. Do not roll \
+back a change that no confirmed root cause blames, even if it happened \
+recently or a less likely cause mentions it. Name the version or value to \
+return to only if the incident data gives it; never guess a version number \
+(write "the previous release" instead).
 3. Use this incident's real names and values (services, deployments, topics, \
 queues, versions, hosts, config keys) from the incident data. The runbooks \
 are generic: the names, numbers and commands in them are examples written \
 for other systems. Adapt a runbook command to this incident or leave it out; \
 never copy an example name or value. If a name you need is not in the \
-incident data, write a placeholder such as <deployment-name>.
+incident data, write a placeholder such as <deployment-name>; never invent \
+one.
 4. Check the incident data before changing any setting or count. Never \
 recommend setting something to the value it already has, or scaling to a \
 size it already runs at. When you change a value, give the current and the \
@@ -75,6 +80,12 @@ MAX_EVIDENCE_PER_CAUSE = 4
 MAX_EVIDENCE_CHARS = 300
 MAX_DOCS = 4
 _CUT = " [...]"
+# Root causes below this confidence are listed apart as "less likely" and the
+# model is told not to act on them; the top-ranked root cause always counts as
+# confirmed. On the dev split, acting on such alternatives (confidence
+# 0.30-0.35) was the main source of wrong steps, mostly rolling back a recent
+# deploy that the confirmed cause did not blame (docs/evaluation-remediation.md).
+CONFIRMED_CONFIDENCE = 0.5
 
 
 class RemediationOutput(BaseModel):
@@ -105,11 +116,26 @@ def _format_metrics(metrics: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _is_confirmed(index: int, rc: dict) -> bool:
+    """The RCA lists root causes most likely first; the first always counts."""
+    confidence = rc.get("confidence")
+    return index == 0 or not isinstance(confidence, int | float) or confidence >= CONFIRMED_CONFIDENCE
+
+
+def _format_less_likely(root_causes: list[dict]) -> str:
+    lines = []
+    for i, rc in enumerate(root_causes):
+        if not _is_confirmed(i, rc):
+            lines.append(f"- {str(rc.get('description', '')).strip()} (confidence: {rc['confidence']:.0%})")
+    return "\n".join(lines) or "None."
+
+
 def _format_root_causes(root_causes: list[dict]) -> str:
-    if not root_causes:
+    confirmed = [rc for i, rc in enumerate(root_causes) if _is_confirmed(i, rc)]
+    if not confirmed:
         return "Root cause undetermined."
     blocks = []
-    for n, rc in enumerate(root_causes, 1):
+    for n, rc in enumerate(confirmed, 1):
         head = f"{n}. {str(rc.get('description', '')).strip()}"
         confidence = rc.get("confidence")
         if isinstance(confidence, int | float):
@@ -135,7 +161,8 @@ def _format_docs(docs: list[dict]) -> str:
 def build_prompt(state: IncidentState) -> str:
     """The user message for the remediation model, built from the pipeline state."""
     description = (state.get("description") or "").strip()
-    factors = "\n".join(f"- {f}" for f in state.get("contributing_factors") or [])
+    root_causes = state.get("root_causes") or []
+    factors ="\n".join(f"- {f}" for f in state.get("contributing_factors") or [])
     return (
         "## Incident\n"
         f"Service: {state.get('service')}, Severity: {state.get('severity')}\n"
@@ -143,8 +170,10 @@ def build_prompt(state: IncidentState) -> str:
         f"Description:\n{_clip(description, MAX_DESCRIPTION_CHARS) or 'None provided.'}\n\n"
         "## Metrics (current values: check them before changing any setting)\n"
         f"{_format_metrics(state.get('metrics'))}\n\n"
-        "## Root Causes (found by the analysis, with the evidence it cited)\n"
-        f"{_format_root_causes(state.get('root_causes') or [])}\n\n"
+        "## Root Causes (confirmed by the analysis, with the evidence it cited)\n"
+        f"{_format_root_causes(root_causes)}\n\n"
+        "## Less Likely Causes (not confirmed: do not act on these)\n"
+        f"{_format_less_likely(root_causes)}\n\n"
         f"## Contributing Factors\n{factors or 'None identified.'}\n\n"
         "## Reference Runbooks (generic: their names, values and commands are examples "
         "for other systems; adapt them to this incident)\n"
