@@ -17,6 +17,9 @@ PHASE2_DIR = DATA_DIR / "eval" / "phase2"
 RETRIEVAL_QUERIES_PATH = PHASE2_DIR / "retrieval_queries.jsonl"
 DIAGNOSIS_INCIDENTS_PATH = PHASE2_DIR / "diagnosis_incidents.jsonl"
 RESULTS_DIR = PHASE2_DIR / "results"
+# Phase 3 experiments reuse the Phase 2 datasets; their results live apart so
+# the Phase 2 baseline files are never overwritten.
+PHASE3_RESULTS_DIR = DATA_DIR / "eval" / "phase3" / "results"
 
 SPLIT_SEED = "rootcause-phase2"
 DIFFICULTIES = ("easy", "medium", "hard")

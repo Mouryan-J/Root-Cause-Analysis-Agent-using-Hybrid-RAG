@@ -27,19 +27,14 @@ def retrieval_node(state: IncidentState) -> dict:
     # RAG retrieval
     try:
         retriever = get_retriever()
-        results = retriever.retrieve(query, top_k=TOP_K * 2)
-        results = retriever.rerank(
-            query=query,
-            results=results,
-            cohere_api_key=settings.cohere_api_key,
-            top_k=TOP_K,
-        )
+        results = retriever.search(query, cohere_api_key=settings.cohere_api_key, top_k=TOP_K)
         docs = [
             {
                 "doc_id": r.doc_id,
                 "title": r.title,
                 "source": r.source,
                 "score": round(r.score, 4),
+                "reranked": r.reranked,
                 "excerpt": make_excerpt(r.content),
             }
             for r in results

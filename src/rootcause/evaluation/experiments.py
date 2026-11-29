@@ -1,0 +1,60 @@
+"""Phase 3 retrieval experiments, shared by the retrieval and diagnosis evals.
+
+Each experiment is a set of HybridRetriever settings. An adopted experiment
+becomes the production default, so every entry pins all the settings it was
+measured with, and every results file records them in its _meta. (The first
+dev run, retrieval_baseline_dev.jsonl, used the Phase 2 production settings.)
+"""
+from __future__ import annotations
+
+# Production after experiment 3: the base that experiments 4-7 changed one thing on.
+AFTER_EXP3: dict = {
+    "rerank_doc_chars": None,
+    "min_rerank_score": 0.0,
+    "tokenizer": "words",
+    "index_unit": "document",
+    "candidate_pool": 12,
+    "vector_depth": None,
+    "runbook_quota": None,
+    "cutoff": "fixed",
+}
+# Production now: experiment 7 adopted after the dev diagnosis check.
+CURRENT: dict = {**AFTER_EXP3, "runbook_quota": (8, 4), "cutoff": "adaptive"}
+
+EXPERIMENTS: dict[str, dict] = {
+    "current": CURRENT,
+    "after_exp3": AFTER_EXP3,
+    "phase2_production": {"rerank_doc_chars": 512, "min_rerank_score": 0.05, "tokenizer": "whitespace"},
+    # 1 (adopted): the reranker sees the whole document instead of 512 chars.
+    "rerank_full_doc": {"rerank_doc_chars": None, "min_rerank_score": 0.05, "tokenizer": "whitespace"},
+    # 2 (adopted, from experiment 1's floor sweep): no score floor.
+    "rerank_no_floor": {"rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "whitespace"},
+    # 3 (adopted): BM25 tokenizer that strips punctuation and splits identifiers.
+    "bm25_words": {"rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "words"},
+    # 4 (not adopted): index each "##" section instead of whole documents.
+    "sections": {"rerank_doc_chars": None, "min_rerank_score": 0.0, "tokenizer": "words", "index_unit": "section"},
+    # 5 (superseded by 7): reserve 8 of the 12 reranker candidates and 4 of the 6 delivered docs for
+    # runbooks (best runbooks first); postmortems fill the rest.
+    "runbook_quota": {**AFTER_EXP3, "runbook_quota": (8, 4)},
+    # 6 (not adopted): the reranker scores 30 fused candidates instead of 12 (vector depth held at 24).
+    "pool30": {**AFTER_EXP3, "candidate_pool": 30, "vector_depth": 24},
+    # 7 (adopted): experiment 5 plus the adaptive cut (precision stage).
+    "quota_adaptive": {**AFTER_EXP3, "runbook_quota": (8, 4), "cutoff": "adaptive"},
+}
+
+SETTING_NAMES = tuple(CURRENT)
+
+
+def apply_experiment(retriever, name: str | None) -> dict:
+    """Set ``name``'s settings on a not-yet-initialized retriever; returns them."""
+    settings = EXPERIMENTS[name] if name else {}
+    for attr, value in settings.items():
+        if not hasattr(retriever, attr):
+            raise ValueError(f"experiment {name!r} sets unknown retriever attribute {attr!r}")
+        setattr(retriever, attr, value)
+    return settings
+
+
+def retriever_settings(retriever) -> dict:
+    """The retrieval settings actually in effect, for a results file's _meta."""
+    return {name: getattr(retriever, name) for name in SETTING_NAMES}

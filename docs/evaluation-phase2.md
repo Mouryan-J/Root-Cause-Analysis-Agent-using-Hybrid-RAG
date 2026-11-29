@@ -30,7 +30,7 @@ document. No rerank or vector call failed in this run.
 Top-1 shows the mean and the 95% bootstrap interval over incidents. Cost per
 run is the system under test only (judges excluded).
 
-**Claude Haiku 4.5** (`claude-haiku-4-5-20251001`, the current RCA model)
+**Claude Haiku 4.5** (`claude-haiku-4-5-20251001`, the RCA model during Phase 2; replaced by Haiku 5.5 afterwards)
 
 | Config | Top-1 | Top-3 | Evidence precision | Remediation correct | Correct or partial | Relevant runbook retrieved | Consistency | p50 latency | Cost per run |
 |---|---|---|---|---|---|---|---|---|---|

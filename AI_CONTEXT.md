@@ -51,7 +51,7 @@ Next: Phase 12 — Tests (pytest)
 ## Architecture decisions (do not revisit)
 - Star topology: workers never talk to each other, all via coordinator
 - 4 databases: PostgreSQL (records), Redis (cache), Qdrant (vectors), Neo4j (graph)
-- Model routing: gpt-4o-mini for agents, claude-haiku-4-5-20251001 for RCA synthesis
+- Model routing: gpt-4o-mini for agents, claude-haiku-5-5 for RCA synthesis
 - Hybrid RAG: BM25 + dense vectors fused with RRF, then Cohere reranker
 
 ## Environment
@@ -78,7 +78,7 @@ POST /incidents/analyze
   → BackgroundTask: run_analysis()
       → coordinator → triage (gpt-4o-mini) → coordinator
       → coordinator → retrieval (BM25+Qdrant+RRF+Cohere) → coordinator
-      → coordinator → rca (claude-haiku-4-5-20251001) → coordinator
+      → coordinator → rca (claude-haiku-5-5) → coordinator
       → coordinator → remediation (gpt-4o-mini) → coordinator → END
   → GET /incidents/{id} polls AnalysisResult
 ```

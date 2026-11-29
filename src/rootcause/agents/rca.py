@@ -1,7 +1,7 @@
 """
 RCA worker node.
 
-Uses claude-haiku-4-5-20251001 to synthesize 1-3 root causes from the
+Uses Claude Haiku (settings.model_rca, default claude-haiku-5-5) to synthesize 1-3 root causes from the
 incident details and retrieved runbooks/postmortems.
 Falls back to a heuristic summary when the API key is absent.
 """

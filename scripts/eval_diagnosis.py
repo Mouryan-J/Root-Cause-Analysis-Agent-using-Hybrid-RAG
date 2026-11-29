@@ -41,6 +41,7 @@ from rootcause.core.config import get_settings
 from rootcause.db.neo4j_client import get_service_dependencies, init_neo4j
 from rootcause.evaluation import cohere_limit
 from rootcause.evaluation.datasets import DIAGNOSIS_INCIDENTS_PATH, RESULTS_DIR, load_jsonl
+from rootcause.evaluation.experiments import EXPERIMENTS, apply_experiment, retriever_settings
 from rootcause.evaluation.pipeline import CONFIGS, run_config
 from rootcause.evaluation.pricing import (
     COHERE_EMBED_PER_QUERY,
@@ -50,7 +51,7 @@ from rootcause.evaluation.pricing import (
 from rootcause.evaluation.remediation_judge import judge_remediation
 from rootcause.evaluation.runinfo import run_metadata
 from rootcause.evaluation.scoring import evidence_precision, judge_root_causes
-from rootcause.rag.retriever import MIN_RERANK_SCORE, get_retriever
+from rootcause.rag.retriever import get_retriever
 
 DEFAULT_OUT = RESULTS_DIR / "diagnosis_raw.jsonl"
 _write_lock = threading.Lock()
@@ -137,11 +138,15 @@ def execute(incident: dict, config: str, run: int, model: str, vectors_on: bool)
             "search_query": state.get("search_query"),
             "key_signals": state.get("key_signals"),
         },
-        "retrieved": [{"doc_id": d["doc_id"], "source": d.get("source"), "score": d.get("score")} for d in retrieved],
+        "retrieved": [
+            {"doc_id": d["doc_id"], "source": d.get("source"), "score": d.get("score"), "reranked": d.get("reranked")}
+            for d in retrieved
+        ],
         "relevant_runbook_retrieved": bool(relevant & {d["doc_id"] for d in retrieved}) if config != "bare_llm" else None,
-        # A successful Cohere rerank never returns a score below MIN_RERANK_SCORE;
-        # a lower score means rerank failed and the fused order was used instead.
-        "rerank_suspect_failed": any((d.get("score") or 0) < MIN_RERANK_SCORE for d in retrieved),
+        # A doc the reranker did not score means rerank failed or was skipped and the
+        # fused order was used instead. (Phase 2 rows, written before docs carried
+        # "reranked", inferred this from a score below the old 0.05 floor.)
+        "rerank_suspect_failed": any(d.get("reranked") is False for d in retrieved),
         "service_graph": state.get("service_graph"),
         "root_causes": state.get("root_causes") or [],
         "root_causes_unfiltered": state.get("root_causes_unfiltered") or [],
@@ -165,9 +170,13 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--allow-bm25-only", action="store_true", help="run even if vector search is down")
+    parser.add_argument("--retrieval-experiment", choices=sorted(EXPERIMENTS),
+                        help="run with a Phase 3 retrieval experiment's settings (default: production)")
+    parser.add_argument("--cohere-rpm", type=int, default=cohere_limit.TRIAL_LIMIT_PER_MINUTE - 4,
+                        help="Cohere calls per minute (default fits a Trial key)")
     args = parser.parse_args()
 
-    cohere_limit.install()  # Trial keys allow 40 calls/min; never let a 429 degrade results
+    cohere_limit.install(calls_per_minute=args.cohere_rpm)  # never let a 429 degrade results
     if args.model:
         os.environ["MODEL_RCA"] = args.model
     get_settings.cache_clear()
@@ -191,7 +200,8 @@ def main() -> int:
         return 1
 
     retriever = get_retriever()
-    retriever._init()
+    apply_experiment(retriever, args.retrieval_experiment)
+    retriever._init()  # after the settings: the BM25 index depends on the tokenizer
     vectors_on = retriever._use_vectors
     if not vectors_on and not args.allow_bm25_only:
         print("ERROR: vector search is off (QDRANT_URL / COHERE_API_KEY). Pass --allow-bm25-only to run anyway.")
@@ -217,6 +227,7 @@ def main() -> int:
     meta = run_metadata(
         kind="diagnosis", model=model, configs=configs, runs=args.runs, split=args.split,
         n_incidents=len(incidents), vectors_on=vectors_on, already_done=len(done), to_run=len(tasks),
+        retrieval_experiment=args.retrieval_experiment, retriever_settings=retriever_settings(retriever),
     )
     _append(args.out, {"_meta": meta})
     print(f"Model {model} | {len(incidents)} incidents x {configs} x {args.runs} runs | "

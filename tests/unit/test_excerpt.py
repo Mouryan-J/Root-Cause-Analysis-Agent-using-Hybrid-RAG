@@ -70,10 +70,7 @@ def test_retrieval_node_passes_remediation_steps(monkeypatch):
 
     doc = RUNBOOKS[0]
     result = RetrievalResult(doc.doc_id, doc.title, doc.content, "runbook", 0.9, {})
-    fake_retriever = types.SimpleNamespace(
-        retrieve=lambda query, top_k: [result],
-        rerank=lambda query, results, cohere_api_key, top_k: results,
-    )
+    fake_retriever = types.SimpleNamespace(search=lambda query, cohere_api_key, top_k: [result])
     monkeypatch.setattr(retrieval_module, "get_retriever", lambda: fake_retriever)
     monkeypatch.setattr(
         retrieval_module, "get_service_dependencies", lambda s: {"depends_on": [], "depended_on_by": []}

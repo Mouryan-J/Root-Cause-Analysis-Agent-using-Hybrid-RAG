@@ -20,6 +20,11 @@ def reciprocal_rank(ranked: Sequence[str], expected: Sequence[str]) -> float:
     return 0.0
 
 
+def apply_floor(ranked: Sequence[str], scores: Sequence[float], floor: float) -> list[str]:
+    """Docs whose rerank score is at least ``floor``, in rank order."""
+    return [doc for doc, score in zip(ranked, scores, strict=True) if score >= floor]
+
+
 def mean(values: Sequence[float]) -> float | None:
     return sum(values) / len(values) if values else None
 

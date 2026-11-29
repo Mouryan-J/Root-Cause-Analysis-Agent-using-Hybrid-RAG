@@ -51,7 +51,9 @@ class Settings(BaseSettings):
     # Model routing
     model_triage: str = Field(default="gpt-4o-mini")
     model_agents: str = Field(default="gpt-4o-mini")
-    model_rca: str = Field(default="claude-haiku-4-5-20251001")
+    # Claude Haiku 5.5 replaced Haiku 4.5 after the Phase 2 comparison
+    # (docs/evaluation-phase2.md): as good or better at 30% of the cost.
+    model_rca: str = Field(default="claude-haiku-5-5")
 
     # CORS: comma-separated browser origins allowed to call the API.
     # "*" is only accepted when APP_ENV=development.

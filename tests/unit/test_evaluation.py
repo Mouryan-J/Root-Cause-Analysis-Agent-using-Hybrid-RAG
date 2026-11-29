@@ -9,7 +9,13 @@ from rootcause.evaluation.datasets import (
     incident_log_text,
     validate_incident,
 )
-from rootcause.evaluation.metrics import bootstrap_ci, percentile, recall_at_k, reciprocal_rank
+from rootcause.evaluation.metrics import (
+    apply_floor,
+    bootstrap_ci,
+    percentile,
+    recall_at_k,
+    reciprocal_rank,
+)
 from rootcause.evaluation.pipeline import EMPTY_GRAPH, run_config, steps_for
 from rootcause.evaluation.pricing import price_for, usage_cost
 from rootcause.evaluation.remediation_judge import _fit, format_judge_input, remediation_verdict
@@ -322,3 +328,17 @@ def test_remediation_judge_input_lists_actions_and_plan():
     assert "## KEY ACTIONS\n1. x\n2. y" in text
     assert "## WRONG ACTIONS\n1. z" in text
     assert "## Plan under test\n1. do x\n2. do y" in text
+
+
+def test_apply_floor_keeps_rank_order_and_drops_low_scores():
+    assert apply_floor(["A", "B", "C"], [0.9, 0.01, 0.5], 0.05) == ["A", "C"]
+    assert apply_floor(["A", "B"], [0.01, 0.02], 0.05) == []
+    assert apply_floor(["A", "B"], [0.01, 0.02], 0.0) == ["A", "B"]
+
+
+def test_production_retriever_defaults_match_experiments_current():
+    # "current" in the eval must always mean what production actually runs.
+    from rootcause.evaluation.experiments import CURRENT, retriever_settings
+    from rootcause.rag.retriever import HybridRetriever
+
+    assert retriever_settings(HybridRetriever()) == CURRENT
