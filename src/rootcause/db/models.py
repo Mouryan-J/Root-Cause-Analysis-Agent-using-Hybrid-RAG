@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -50,6 +51,12 @@ class Incident(Base):
     model_used: Mapped[str | None] = mapped_column(String, nullable=True)
     # Added in Phase 4 (see MIGRATIONS in db/postgres.py for existing databases).
     retrieved_docs: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Public mode: who submitted it, as keyed hashes (never the raw visitor ID or
+    # IP), for "my incidents" and the daily limits; featured incidents are shown
+    # to every visitor.
+    visitor_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    ip_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    featured: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class AnalysisJob(Base):

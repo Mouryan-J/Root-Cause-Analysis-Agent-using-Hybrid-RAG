@@ -1,0 +1,83 @@
+# The app on the private EC2 server (Phase 5). deploy.sh writes .env next to
+# this file from Parameter Store (secrets, POSTGRES_PASSWORD) and the image
+# tags (API_IMAGE, FRONTEND_IMAGE). Neo4j is on Aura (NEO4J_* in .env).
+#
+# Only the frontend publishes ports: 80, which the security group opens to
+# CloudFront alone (public link, PUBLIC_MODE), and 127.0.0.1:3000 for Session
+# Manager port forwarding. The browser calls /api on the same port and the
+# frontend forwards it to the api container, so the API publishes nothing.
+# In public mode the API also refuses requests without CloudFront's
+# X-Origin-Verify header, so the owner uses the public link with the API key.
+name: rootcause
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?missing POSTGRES_PASSWORD}@postgres:5432/rootcause
+  VECTOR_STORE: pgvector
+  APP_ENV: production
+  CORS_ORIGINS: http://localhost:3000
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing POSTGRES_PASSWORD}
+      POSTGRES_DB: rootcause
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rootcause"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    image: ${API_IMAGE:?missing API_IMAGE}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+    env_file: .env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  worker:
+    image: ${API_IMAGE:?missing API_IMAGE}
+    command: ["python", "-m", "rootcause.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+    env_file: .env
+    # On stop the worker hands its current job back to the queue before exiting.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?missing FRONTEND_IMAGE}
+    ports:
+      - "80:3000"
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Loads the sample dependency graph into Neo4j Aura. deploy.sh runs it once.
+  graph-seed:
+    image: ${API_IMAGE:?missing API_IMAGE}
+    command: ["python", "scripts/seed_graph.py"]
+    environment:
+      <<: *app-env
+    env_file: .env
+    profiles: ["seed"]
+
+volumes:
+  postgres_data:

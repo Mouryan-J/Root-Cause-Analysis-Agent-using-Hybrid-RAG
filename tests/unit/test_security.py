@@ -97,3 +97,36 @@ async def test_auth_rejects_missing_credentials_when_key_required():
         with pytest.raises(HTTPException) as exc_info:
             await require_api_key(credentials=None)
         assert exc_info.value.status_code == 401
+
+
+def test_caller_hashes_are_keyed_and_ip_comes_from_cloudfront_only_when_trusted(monkeypatch):
+    import types
+
+    from rootcause.core import security
+    from rootcause.core.config import Settings
+
+    request = types.SimpleNamespace(
+        headers={"CloudFront-Viewer-Address": "203.0.113.9:4444"}, client=types.SimpleNamespace(host="10.0.0.5")
+    )
+    assert security.client_ip(request, Settings(trust_cloudfront_viewer_address=False)) == "10.0.0.5"
+    assert security.client_ip(request, Settings(trust_cloudfront_viewer_address=True)) == "203.0.113.9"
+    v6 = types.SimpleNamespace(headers={"CloudFront-Viewer-Address": "[2001:db8::1]:4444"}, client=None)
+    assert security.client_ip(v6, Settings(trust_cloudfront_viewer_address=True)) == "2001:db8::1"
+
+    a = security._hash(Settings(api_secret_key="k" * 32), "ip", "203.0.113.9")
+    b = security._hash(Settings(api_secret_key="j" * 32), "ip", "203.0.113.9")
+    assert a != b and len(a) == 64 and "203" not in a
+
+
+def test_public_settings_are_validated_outside_development():
+    import pytest
+
+    from rootcause.core.config import Settings
+    from rootcause.core.security import validate_security_settings
+
+    base = {"app_env": "production", "api_secret_key": "k" * 32, "cors_origins": "https://x.example"}
+    with pytest.raises(RuntimeError, match="needs ORIGIN_VERIFY_SECRET"):
+        validate_security_settings(Settings(**base, trust_cloudfront_viewer_address=True))
+    with pytest.raises(RuntimeError, match="ORIGIN_VERIFY_SECRET must be at least"):
+        validate_security_settings(Settings(**base, origin_verify_secret="short"))
+    validate_security_settings(Settings(**base, origin_verify_secret="s" * 32, trust_cloudfront_viewer_address=True))

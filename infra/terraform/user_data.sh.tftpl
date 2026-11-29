@@ -1,0 +1,33 @@
+#!/bin/bash
+# First boot: Docker, the Compose plugin, a swap file and /opt/rootcause.
+# The app itself arrives with the first deploy (infra/server/deploy.sh).
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+COMPOSE_VERSION=v2.29.7
+COMPOSE_URL="https://github.com/docker/compose/releases/download/$${COMPOSE_VERSION}/docker-compose-linux-x86_64"
+mkdir -p /usr/local/lib/docker/cli-plugins
+curl -fsSL "$${COMPOSE_URL}" -o /tmp/docker-compose
+curl -fsSL "$${COMPOSE_URL}.sha256" -o /tmp/docker-compose.sha256
+echo "$(cut -d' ' -f1 /tmp/docker-compose.sha256)  /tmp/docker-compose" | sha256sum -c -
+install -m 0755 /tmp/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+
+# 2 GB of swap as a cushion for the Python and Node processes.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+swapon -a
+
+install -d -m 0700 /opt/rootcause
+cat > /opt/rootcause/instance.env <<EOF
+PROJECT=${project}
+AWS_REGION=${region}
+OPS_BUCKET=${bucket}
+REGISTRY=${registry}
+EOF
+chmod 600 /opt/rootcause/instance.env

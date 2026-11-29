@@ -21,6 +21,11 @@ SCHEMA_LOCK_ID = 727_101
 # Each statement must be idempotent.
 MIGRATIONS = (
     "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS retrieved_docs JSON",
+    "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS visitor_hash VARCHAR(64)",
+    "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS ip_hash VARCHAR(64)",
+    "ALTER TABLE incidents ADD COLUMN IF NOT EXISTS featured BOOLEAN NOT NULL DEFAULT false",
+    "CREATE INDEX IF NOT EXISTS ix_incidents_visitor_hash ON incidents (visitor_hash)",
+    "CREATE INDEX IF NOT EXISTS ix_incidents_ip_hash ON incidents (ip_hash)",
 )
 
 

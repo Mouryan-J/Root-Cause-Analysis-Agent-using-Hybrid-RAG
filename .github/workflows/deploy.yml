@@ -1,0 +1,123 @@
+name: Deploy to AWS
+
+# Manual on purpose: the server is stopped when not in use (start it with
+# scripts/aws/start.ps1 first). AWS access is short-lived, through GitHub's
+# OIDC token and the role Terraform creates; no AWS keys are stored here.
+#
+# Repository variables (Settings > Secrets and variables > Actions > Variables),
+# all from `terraform output` in infra/terraform:
+#   AWS_REGION, AWS_ROLE_ARN (github_deploy_role_arn), EC2_INSTANCE_ID,
+#   OPS_BUCKET, ECR_REGISTRY (registry), and PUBLIC_MODE (public_access;
+#   defaults to true)
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write # to request the OIDC token
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 30
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      OPS_BUCKET: ${{ vars.OPS_BUCKET }}
+      REGISTRY: ${{ vars.ECR_REGISTRY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: rootcause-deploy-${{ github.run_id }}
+
+      - name: Check that the server is running
+        run: |
+          state=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query 'Reservations[0].Instances[0].State.Name' --output text)
+          if [ "$state" != "running" ]; then
+            echo "::error::The server is $state. Start it with scripts/aws/start.ps1, then re-run this workflow."
+            exit 1
+          fi
+
+      - name: Log in to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Tags are immutable: a re-run for the same commit reuses its images.
+      - name: Check for this commit's images
+        id: images
+        run: |
+          if aws ecr describe-images --repository-name rootcause-api --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>&1 \
+            && aws ecr describe-images --repository-name rootcause-frontend --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "exist=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exist=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.images.outputs.exist != 'true'
+
+      - name: Build and push the API image
+        if: steps.images.outputs.exist != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ vars.ECR_REGISTRY }}/rootcause-api:${{ github.sha }}
+
+      - name: Build and push the frontend image
+        if: steps.images.outputs.exist != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          build-args: |
+            NEXT_PUBLIC_PUBLIC_MODE=${{ vars.PUBLIC_MODE || 'true' }}
+          push: true
+          tags: ${{ vars.ECR_REGISTRY }}/rootcause-frontend:${{ github.sha }}
+
+      - name: Upload the deploy bundle
+        run: aws s3 cp infra/server "s3://$OPS_BUCKET/deploy/$GITHUB_SHA/" --recursive --only-show-errors
+
+      - name: Deploy on the server (Session Manager)
+        run: |
+          cat > /tmp/command.json <<EOF
+          {
+            "InstanceIds": ["$INSTANCE_ID"],
+            "DocumentName": "AWS-RunShellScript",
+            "Comment": "rootcause deploy ${GITHUB_SHA::12}",
+            "Parameters": {
+              "executionTimeout": ["1200"],
+              "commands": [
+                "set -e",
+                "install -d -m 0700 /opt/rootcause/app",
+                "aws s3 cp --recursive s3://$OPS_BUCKET/deploy/$GITHUB_SHA/ /opt/rootcause/app/ --region $AWS_REGION --only-show-errors",
+                "chmod 700 /opt/rootcause/app/*.sh",
+                "/opt/rootcause/app/deploy.sh $GITHUB_SHA"
+              ]
+            }
+          }
+          EOF
+          id=$(aws ssm send-command --cli-input-json file:///tmp/command.json --query Command.CommandId --output text)
+          echo "command $id"
+          while true; do
+            sleep 5
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) continue ;; esac
+            break
+          done
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+            --query StandardOutputContent --output text
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE_ID" \
+            --query StandardErrorContent --output text >&2
+          echo "status: $status"
+          [ "$status" = "Success" ]

@@ -4,7 +4,7 @@ from functools import lru_cache
 from fastapi import APIRouter, Depends, HTTPException
 
 from rootcause.api.schemas.incident import DocumentOut
-from rootcause.core.security import require_api_key
+from rootcause.core.security import get_caller
 from rootcause.rag.loader import Document, load_corpus
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -15,7 +15,7 @@ def _corpus() -> dict[str, Document]:
     return {d.doc_id: d for d in load_corpus()}
 
 
-@router.get("/{doc_id}", response_model=DocumentOut, dependencies=[Depends(require_api_key)])
+@router.get("/{doc_id}", response_model=DocumentOut, dependencies=[Depends(get_caller)])
 async def get_document(doc_id: str) -> DocumentOut:
     doc = _corpus().get(doc_id.upper())
     if doc is None:

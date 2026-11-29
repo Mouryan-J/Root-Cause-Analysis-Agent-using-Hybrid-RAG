@@ -67,6 +67,19 @@ class Settings(BaseSettings):
     # Authentication: may be empty only when APP_ENV=development.
     api_secret_key: str = Field(default="", description="Bearer token required on /incidents/* and /graph/* routes")
 
+    # Public mode: anyone with the link may run analyses, within limits, without
+    # the API key (which still gives the owner full, unlimited access). Visitors
+    # see only their own incidents and the featured ones.
+    public_mode: bool = Field(default=False)
+    public_daily_limit_per_ip: int = Field(default=5, ge=0)
+    public_daily_limit_total: int = Field(default=50, ge=0)
+    # When set, every request except /health must carry X-Origin-Verify with this
+    # value. CloudFront adds it, so requests that bypass CloudFront are refused.
+    origin_verify_secret: str = Field(default="")
+    # Take the visitor's IP from CloudFront's CloudFront-Viewer-Address header.
+    # Only safe behind CloudFront with ORIGIN_VERIFY_SECRET set.
+    trust_cloudfront_viewer_address: bool = Field(default=False)
+
     # Application
     app_env: str = Field(default="development")
     log_level: str = Field(default="INFO")

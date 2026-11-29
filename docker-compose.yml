@@ -109,8 +109,10 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        # The browser calls /api on port 3000; the frontend forwards it to the api container.
+        NEXT_PUBLIC_API_URL: /api
         NEXT_PUBLIC_AUTH_REQUIRED: "true"
+        API_INTERNAL_URL: http://api:8000
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { listIncidents } from '@/lib/api'
+import { listIncidents, PUBLIC_MODE } from '@/lib/api'
 import type { IncidentListItem, Severity, AnalysisStatus } from '@/types/incident'
 
 const SEVERITY_COLORS: Record<Severity, string> = {
@@ -44,7 +44,11 @@ export default function HistoryPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Incident History</h1>
-          <p className="mt-1 text-sm text-gray-400">Recent incidents and their analysis status.</p>
+          <p className="mt-1 text-sm text-gray-400">
+            {PUBLIC_MODE
+              ? 'Your incidents (kept in this browser) and featured examples.'
+              : 'Recent incidents and their analysis status.'}
+          </p>
         </div>
         <Link
           href="/"
@@ -95,6 +99,11 @@ export default function HistoryPage() {
                     >
                       {inc.title}
                     </Link>
+                    {inc.featured && (
+                      <span className="ml-2 rounded-full bg-yellow-950 px-2 py-0.5 text-[10px] font-medium text-yellow-300">
+                        featured
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-gray-400">{inc.service}</td>
                   <td className={`px-4 py-3 font-medium capitalize ${SEVERITY_COLORS[inc.severity]}`}>

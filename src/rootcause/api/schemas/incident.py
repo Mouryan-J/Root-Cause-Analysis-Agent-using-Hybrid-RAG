@@ -124,6 +124,9 @@ class AnalysisResult(BaseModel):
     progress: list[StepProgress] = []
     job: JobInfo | None = None
     feedback: list[FeedbackItem] = []
+    featured: bool = False
+    # Whether the caller may vote on this analysis (its submitter or the owner).
+    can_give_feedback: bool = False
 
 
 class IncidentListItem(BaseModel):
@@ -134,6 +137,22 @@ class IncidentListItem(BaseModel):
     status: AnalysisStatus
     created_at: datetime
     completed_at: datetime | None = None
+    featured: bool = False
+
+
+class Quota(BaseModel):
+    """How many analyses the caller may still start today (None: no limit)."""
+
+    owner: bool
+    public_mode: bool
+    remaining_for_you: int | None = None
+    remaining_today: int | None = None
+    limit_per_visitor: int | None = None
+    limit_total: int | None = None
+
+
+class FeaturedRequest(BaseModel):
+    featured: bool
 
 
 class DocumentOut(BaseModel):

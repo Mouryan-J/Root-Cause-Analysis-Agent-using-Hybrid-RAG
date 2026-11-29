@@ -45,3 +45,12 @@ htmlcov/
 
 # uv
 .python-version
+
+# Terraform (infra/terraform): state and real variable values stay local.
+# Commit .terraform.lock.hcl (it pins the provider versions).
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+crash.log

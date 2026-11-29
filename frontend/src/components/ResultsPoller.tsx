@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getIncident, getServiceGraph, sendFeedback } from '@/lib/api'
+import { getIncident, getQuota, getServiceGraph, PUBLIC_MODE, sendFeedback, setFeatured } from '@/lib/api'
 import DocumentViewer from '@/components/DocumentViewer'
 import FeedbackButtons from '@/components/FeedbackButtons'
 import LogViewer from '@/components/LogViewer'
@@ -76,18 +76,20 @@ function RootCauseCard({
   onRate,
   onEvidence,
   busy,
+  canRate,
 }: {
   rc: RootCause
   rating?: Rating
   onRate: (r: Rating | 'clear') => void
   onEvidence: (ref: EvidenceRef, text: string) => void
   busy: boolean
+  canRate: boolean
 }) {
   return (
     <div className="rounded-lg border border-gray-800 bg-gray-900 p-4 space-y-2">
       <div className="flex items-start gap-3">
         <p className="flex-1 text-sm text-gray-100">{rc.description}</p>
-        <FeedbackButtons rating={rating} onRate={onRate} disabled={busy} label={rc.description} />
+        {canRate && <FeedbackButtons rating={rating} onRate={onRate} disabled={busy} label={rc.description} />}
       </div>
       <ConfidenceBar value={rc.confidence} />
       {rc.evidence.length > 0 && (
@@ -133,6 +135,20 @@ export default function ResultsPoller({ id }: { id: string }) {
   const [logFocus, setLogFocus] = useState<{ line: number; nonce: number } | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
   const sections = useRef<Record<string, HTMLElement | null>>({})
+  const [isOwner, setIsOwner] = useState(false)
+
+  useEffect(() => {
+    if (PUBLIC_MODE) getQuota().then((q) => setIsOwner(q.owner)).catch(() => setIsOwner(false))
+  }, [])
+
+  async function toggleFeatured() {
+    if (!result) return
+    try {
+      setResult(await setFeatured(id, !result.featured))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update')
+    }
+  }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -233,12 +249,22 @@ export default function ResultsPoller({ id }: { id: string }) {
             {result.completed_at && <> · Finished {new Date(result.completed_at).toLocaleString()}</>}
           </p>
         </div>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE[result.status]}`}
-        >
-          {isLive && <Spinner />}
-          {result.status}
-        </span>
+        <div className="flex items-center gap-2">
+          {result.featured && (
+            <span className="rounded-full bg-yellow-950 px-2.5 py-0.5 text-xs font-medium text-yellow-300">featured</span>
+          )}
+          {isOwner && result.status === 'complete' && (
+            <button onClick={toggleFeatured} className="text-xs text-gray-500 hover:text-gray-300">
+              {result.featured ? 'Unfeature' : 'Feature for everyone'}
+            </button>
+          )}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_BADGE[result.status]}`}
+          >
+            {isLive && <Spinner />}
+            {result.status}
+          </span>
+        </div>
       </div>
 
       {error && <p className="text-xs text-red-400">{error}</p>}
@@ -281,6 +307,7 @@ export default function ResultsPoller({ id }: { id: string }) {
                 onRate={(r) => rate('root_cause', i, r)}
                 onEvidence={showEvidence}
                 busy={feedbackBusy}
+                canRate={result.can_give_feedback}
               />
             ))}
           </div>
@@ -312,12 +339,12 @@ export default function ResultsPoller({ id }: { id: string }) {
               <li key={i} className="flex items-start gap-3 text-sm text-gray-300">
                 <span className="text-gray-600 select-none tabular-nums w-4">{i + 1}.</span>
                 <span className="flex-1">{step}</span>
-                <FeedbackButtons
+                {result.can_give_feedback && (<FeedbackButtons
                   rating={ratingFor('remediation', i)}
                   onRate={(r) => rate('remediation', i, r)}
                   disabled={feedbackBusy}
                   label={`step ${i + 1}`}
-                />
+                />)}
               </li>
             ))}
           </ol>
@@ -405,7 +432,7 @@ export default function ResultsPoller({ id }: { id: string }) {
       )}
 
       {/* Overall feedback */}
-      {result.status === 'complete' && (
+      {result.status === 'complete' && result.can_give_feedback && (
         <section className="rounded-lg border border-gray-800 bg-gray-900/50 p-4">
           <div className="flex items-center gap-3">
             <p className="flex-1 text-sm text-gray-300">Was this analysis useful?</p>

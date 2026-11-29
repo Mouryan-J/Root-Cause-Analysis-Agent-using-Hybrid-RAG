@@ -87,6 +87,7 @@ export interface IncidentListItem {
   status: AnalysisStatus
   created_at: string
   completed_at?: string
+  featured?: boolean
 }
 
 export interface AnalysisResult {
@@ -110,6 +111,9 @@ export interface AnalysisResult {
   progress: StepProgress[]
   job?: JobInfo | null
   feedback: FeedbackItem[]
+  featured: boolean
+  /** The caller submitted it (or is the owner), so may vote on it. */
+  can_give_feedback: boolean
 }
 
 export interface DocumentOut {
@@ -138,4 +142,14 @@ export interface GraphNode {
 export interface ServiceGraph {
   depends_on: GraphNode[]
   depended_on_by: GraphNode[]
+}
+
+/** Analyses the caller may still start today; null means no limit (the owner). */
+export interface Quota {
+  owner: boolean
+  public_mode: boolean
+  remaining_for_you: number | null
+  remaining_today: number | null
+  limit_per_visitor: number | null
+  limit_total: number | null
 }

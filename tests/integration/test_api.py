@@ -48,6 +48,7 @@ def test_health_includes_environment(client):
 def test_analyze_requires_auth_when_key_set(client):
     with patch("rootcause.core.security.get_settings") as mock:
         mock.return_value.api_secret_key = "secret"
+        mock.return_value.public_mode = False
         resp = client.post("/incidents/analyze", json={
             "title": "Test", "description": "test", "service": "svc", "severity": "low",
         })
@@ -72,6 +73,7 @@ def test_analyze_accepts_valid_request(client):
         patch("rootcause.api.routes.incidents.queue.enqueue", new_callable=AsyncMock) as enqueue,
     ):
         sec_mock.return_value.api_secret_key = ""
+        sec_mock.return_value.public_mode = False
         sess_mock.return_value = mock_session
 
         resp = client.post("/incidents/analyze", json={
@@ -93,6 +95,7 @@ def test_analyze_rejects_logs_over_the_limit(client):
 
     with patch("rootcause.core.security.get_settings") as sec_mock:
         sec_mock.return_value.api_secret_key = ""
+        sec_mock.return_value.public_mode = False
         resp = client.post("/incidents/analyze", json={
             "title": "t", "description": "d", "service": "s", "severity": "low",
             "started_at": datetime.now(UTC).isoformat(), "logs": "x" * (MAX_LOG_CHARS + 1),
@@ -103,6 +106,7 @@ def test_analyze_rejects_logs_over_the_limit(client):
 def test_document_endpoint_serves_a_runbook(client):
     with patch("rootcause.core.security.get_settings") as sec_mock:
         sec_mock.return_value.api_secret_key = ""
+        sec_mock.return_value.public_mode = False
         resp = client.get("/documents/rb-001")
         missing = client.get("/documents/RB-999")
     assert resp.status_code == 200
@@ -115,6 +119,7 @@ def test_document_endpoint_serves_a_runbook(client):
 def test_samples_endpoint_lists_sample_incidents(client):
     with patch("rootcause.core.security.get_settings") as sec_mock:
         sec_mock.return_value.api_secret_key = ""
+        sec_mock.return_value.public_mode = False
         resp = client.get("/samples/")
     assert resp.status_code == 200
     samples = resp.json()
@@ -135,6 +140,7 @@ def test_get_incident_returns_404_for_unknown(client):
         patch("rootcause.api.routes.incidents.get_session") as sess_mock,
     ):
         sec_mock.return_value.api_secret_key = ""
+        sec_mock.return_value.public_mode = False
         sess_mock.return_value = mock_session
 
         resp = client.get(f"/incidents/{unknown_id}")

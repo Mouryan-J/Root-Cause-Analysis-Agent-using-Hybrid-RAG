@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { listSamples, submitIncident } from '@/lib/api'
-import type { SampleIncident, Severity } from '@/types/incident'
+import { getQuota, listSamples, PUBLIC_MODE, submitIncident } from '@/lib/api'
+import type { Quota, SampleIncident, Severity } from '@/types/incident'
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low']
 
@@ -34,6 +34,7 @@ export default function IncidentForm() {
   const [submitting, setSubmitting] = useState(false)
   const [samples, setSamples] = useState<SampleIncident[]>([])
   const [uploaded, setUploaded] = useState<string | null>(null)
+  const [quota, setQuota] = useState<Quota | null>(null)
 
   const [form, setForm] = useState({
     title: '',
@@ -47,6 +48,7 @@ export default function IncidentForm() {
 
   useEffect(() => {
     listSamples().then(setSamples).catch(() => setSamples([]))
+    getQuota().then(setQuota).catch(() => setQuota(null))
   }, [])
 
   const set = (field: keyof typeof form) => (
@@ -110,8 +112,13 @@ export default function IncidentForm() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Submission failed')
       setSubmitting(false)
+      getQuota().then(setQuota).catch(() => undefined)
     }
   }
+
+  const remaining =
+    quota && !quota.owner ? Math.min(quota.remaining_for_you ?? Infinity, quota.remaining_today ?? Infinity) : null
+  const exhausted = remaining === 0
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -225,13 +232,30 @@ export default function IncidentForm() {
         </div>
       </div>
 
+      {PUBLIC_MODE && (
+        <p className="text-xs text-gray-500">
+          This is a public demo. Please don&apos;t paste secrets or personal data: anyone with an incident&apos;s link
+          can view it.
+        </p>
+      )}
+
       {error && (
         <p className="rounded-lg bg-red-950 border border-red-800 px-4 py-3 text-sm text-red-300">{error}</p>
       )}
 
+      {quota && !quota.owner && (
+        <p className="text-xs text-gray-400">
+          {exhausted
+            ? quota.remaining_today === 0
+              ? 'The demo has used all of today\u2019s analyses. Please come back tomorrow.'
+              : `You have reached the limit of ${quota.limit_per_visitor} ${quota.limit_per_visitor === 1 ? 'analysis' : 'analyses'} for the last 24 hours. Please come back later.`
+            : `You can run ${remaining} more ${remaining === 1 ? 'analysis' : 'analyses'} today.`}
+        </p>
+      )}
+
       <button
         type="submit"
-        disabled={submitting}
+        disabled={submitting || exhausted}
         className="w-full rounded-lg bg-red-600 px-6 py-3 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {submitting ? 'Submitting…' : 'Analyze Incident'}

@@ -175,7 +175,11 @@ rootcause/
 │       ├── phase2/      # 220 retrieval queries, 50 diagnosis incidents, raw results, judge review sheet
 │       ├── phase3/      # raw results of every retrieval experiment and the held-out test run
 │       └── ...          # earlier, superseded eval sets
+├── infra/
+│   ├── terraform/       # AWS: VPC, EC2 (no inbound ports), IAM, ECR, S3 backups, budget, GitHub OIDC
+│   └── server/          # what runs on the server: Compose file, deploy, backup, restore
 ├── scripts/
+│   ├── aws/             # start, stop, connect (port forward), deploy, backup, restore, verify, set-secrets
 │   ├── seed_graph.py    # Populates Neo4j with 11 services + 21 dependency edges
 │   ├── eval_build_datasets.py  # Validates the Phase 2 datasets and assigns dev/test splits
 │   ├── eval_retrieval.py       # Retrieval benchmark: bm25, bm25_rerank, hybrid, hybrid_rerank
@@ -253,6 +257,10 @@ docker compose up --build -d
 Open http://localhost:3000, paste `API_SECRET_KEY` when the page asks for it, and pick a sample incident. The first start embeds the 252 documents into pgvector (one Cohere call); later starts reuse the index unless the documents change. Stopping the worker (`docker compose stop worker`) hands its current job back to the queue; it resumes when a worker starts again.
 
 All ports are bound to `127.0.0.1`, so nothing is reachable from other machines. The passwords apply only when the volumes are first created; `docker compose down -v` removes the data to start over.
+
+### AWS deployment (public demo)
+
+One EC2 server (Terraform in `infra/terraform/`) runs the same stack behind a CloudFront HTTPS link. The server accepts only CloudFront (and the API checks CloudFront's secret header); visitors can run analyses within daily limits per IP and in total, see only their own incidents and the featured ones, and the owner signs in with the API key for full access. Admin is Session Manager only, GitHub Actions deploys with short-lived OIDC credentials, secrets live in Parameter Store and backups in S3. Setup, protections, costs (about $21 a month for AWS running 24/7, an estimate) and scripts: [`docs/deploy-aws.md`](docs/deploy-aws.md). `public_access = false` makes it private (Session Manager port forwarding only).
 
 ---
 

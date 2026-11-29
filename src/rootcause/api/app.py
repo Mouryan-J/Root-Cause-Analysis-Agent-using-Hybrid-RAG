@@ -4,11 +4,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from rootcause.api.routes import documents, graph, health, incidents, samples
 from rootcause.core.config import get_settings
 from rootcause.core.logging import configure_logging, get_logger
-from rootcause.core.security import validate_security_settings
+from rootcause.core.security import origin_check_failed, validate_security_settings
 from rootcause.core.telemetry import init_otel
 from rootcause.db import (
     close_neo4j,
@@ -69,6 +70,13 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
+    async def origin_verify_middleware(request: Request, call_next) -> Response:
+        # Behind CloudFront: refuse anything that did not come through it.
+        if origin_check_failed(request, get_settings()):
+            return JSONResponse(status_code=403, content={"detail": "Forbidden"})
+        return await call_next(request)
+
+    @app.middleware("http")
     async def request_id_middleware(request: Request, call_next) -> Response:
         request_id = request.headers.get("X-Request-ID", str(uuid.uuid4()))
         response: Response = await call_next(request)
@@ -92,7 +100,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-Visitor-Id"],
         expose_headers=["X-Request-ID"],
         allow_credentials=False,
     )

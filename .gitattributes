@@ -1,0 +1,6 @@
+# Files that run on Linux (the EC2 server, containers, CI) must keep LF line
+# endings even when checked out on Windows with core.autocrlf=true.
+*.sh       text eol=lf
+*.tftpl    text eol=lf
+infra/server/**  text eol=lf
+Dockerfile text eol=lf
