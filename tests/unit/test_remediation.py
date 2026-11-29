@@ -148,7 +148,7 @@ def test_evidence_is_capped_per_cause_clipped_and_blank_lines_skipped():
 def test_root_cause_without_confidence_or_evidence_still_renders():
     state = {**_kafka_state(), "root_causes": [{"description": "cause A"}, {"description": "cause B", "evidence": []}]}
     causes = _section(build_prompt(state), "Root Causes")
-    assert causes.strip() == "1. cause A\n2. cause B"
+    assert causes.strip() == "1. (primary) cause A\n2. cause B"
 
 
 def test_low_confidence_causes_are_listed_apart_as_less_likely():
@@ -159,8 +159,9 @@ def test_low_confidence_causes_are_listed_apart_as_less_likely():
     ]}
     prompt = build_prompt(state)
     causes = _section(prompt, "Root Causes")
-    assert "1. primary cause (confidence: 90%)" in causes
+    assert "1. (primary) primary cause (confidence: 90%)" in causes
     assert "2. side effect: duplicate emails (confidence: 50%)" in causes
+    assert causes.count("(primary)") == 1
     assert "recent deploy" not in causes
     assert _section(prompt, "Less Likely Causes").strip() == "- recent deploy may have changed pooling (confidence: 30%)"
 
@@ -171,7 +172,7 @@ def test_top_cause_counts_as_confirmed_even_at_low_confidence():
         {"description": "weaker guess", "confidence": 0.2, "evidence": []},
     ]}
     prompt = build_prompt(state)
-    assert _section(prompt, "Root Causes").strip() == "1. best guess (confidence: 40%)"
+    assert _section(prompt, "Root Causes").strip() == "1. (primary) best guess (confidence: 40%)"
     assert _section(prompt, "Less Likely Causes").strip() == "- weaker guess (confidence: 20%)"
 
 
@@ -195,7 +196,8 @@ def test_at_most_max_docs_documents_are_sent():
 def test_system_prompt_states_the_adaptation_rules():
     text = " ".join(SYSTEM_PROMPT.split())
     assert "roll it back or turn it off" in text
-    assert "Do not roll back a change that no confirmed root cause blames" in text
+    assert "Only the primary root cause (number 1, marked \"primary\") can call for a rollback" in text
+    assert "Never roll back or revert a change that only another cause blames, even a confirmed one" in text
     assert "Do not act on the less likely causes" in text
     assert "never guess a version number" in text
     assert "never copy an example name or value" in text

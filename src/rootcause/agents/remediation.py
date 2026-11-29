@@ -44,12 +44,14 @@ cause, and every side effect it caused (for example duplicate messages, \
 emails or charges, lost or corrupted data, a backlog), needs at least one \
 step that deals with it directly. Do not act on the less likely causes; at \
 most, add one step that checks one of them.
-2. If a confirmed root cause is a recent deploy, release, feature flag or \
-config change, the first step is to roll it back or turn it off. Do not roll \
-back a change that no confirmed root cause blames, even if it happened \
-recently or a less likely cause mentions it. Name the version or value to \
-return to only if the incident data gives it; never guess a version number \
-(write "the previous release" instead).
+2. Only the primary root cause (number 1, marked "primary") can call for a \
+rollback. If it is a recent deploy, release, feature flag or config change, \
+the first step is to roll it back or turn it off. Never roll back or revert \
+a change that only another cause blames, even a confirmed one, and never \
+just because it happened recently: deal with that cause in a later, targeted \
+step instead. Name the version or value to return to only if the incident \
+data gives it; never guess a version number (write "the previous release" \
+instead).
 3. Use this incident's real names and values (services, deployments, topics, \
 queues, versions, hosts, config keys) from the incident data. The runbooks \
 are generic: the names, numbers and commands in them are examples written \
@@ -86,7 +88,8 @@ _CUT = " [...]"
 # 0.15-0.40) was the main source of wrong steps, mostly rolling back a recent
 # deploy that the confirmed cause did not blame. On the test split, secondary
 # causes at exactly 0.50 still led to wrong rollbacks
-# (docs/evaluation-remediation.md).
+# (docs/evaluation-remediation.md), so only the primary (first) cause may call
+# for a rollback; the prompt marks it.
 CONFIRMED_CONFIDENCE = 0.5
 
 
@@ -138,7 +141,7 @@ def _format_root_causes(root_causes: list[dict]) -> str:
         return "Root cause undetermined."
     blocks = []
     for n, rc in enumerate(confirmed, 1):
-        head = f"{n}. {str(rc.get('description', '')).strip()}"
+        head = f"{n}. {'(primary) ' if n == 1 else ''}{str(rc.get('description', '')).strip()}"
         confidence = rc.get("confidence")
         if isinstance(confidence, int | float):
             head += f" (confidence: {confidence:.0%})"
