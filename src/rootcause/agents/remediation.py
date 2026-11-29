@@ -1,12 +1,17 @@
 """
 Remediation worker node.
 
-Uses gpt-4o-mini to generate prioritised remediation steps and a plain-English
-incident summary, grounded in the root causes and retrieved runbooks.
+Uses gpt-4o-mini (settings.model_agents) to write prioritised remediation steps
+and a plain-English incident summary for this specific incident. Besides the
+root causes it sees a size-bounded part of the incident (description, metrics,
+and the evidence lines the RCA cited), so it can use the real names and check
+current values, and it treats the retrieved runbooks as generic references to
+adapt, not commands to copy.
 Falls back to extracting steps directly from runbook excerpts when LLM unavailable.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 
@@ -19,20 +24,132 @@ from rootcause.rag.excerpt import make_excerpt
 log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """\
-You are an on-call engineer responding to a production incident.
+You are the on-call engineer writing the fix plan for one production incident.
 
-Given the root cause analysis and relevant runbooks, produce:
-- remediation_steps: ordered list of concrete actions (immediate first, \
-then short-term, then long-term). Each step should be a single actionable sentence.
-- summary: 2-3 sentence plain-English summary of what happened, why, and how to fix it.
+You are given the incident (its description, metrics and the evidence lines \
+the root cause analysis cited), the root causes the analysis found, \
+contributing factors, and reference runbooks.
 
-Ground your steps in the runbook excerpts provided. Be specific — include \
-exact commands or config changes where the runbooks supply them."""
+Produce:
+- remediation_steps: at most 8 ordered steps, each a single actionable \
+sentence: first stop the impact, then fix the root causes, then prevent a \
+recurrence.
+- summary: 2-3 plain-English sentences on what happened, why, and the first \
+fix. Lead with the cause and its fix, not with a workaround.
+
+Rules:
+1. Fix the root causes listed, not the symptoms. Every root cause, and every \
+side effect it caused (for example duplicate messages, emails or charges, \
+lost or corrupted data, a backlog), needs at least one step that deals with \
+it directly.
+2. If a root cause is a recent deploy, release, feature flag or config \
+change, the first step is to roll it back or turn it off, naming the last \
+good version or value when the incident gives it. Do not roll back a change \
+the root causes do not blame, even if it happened recently.
+3. Use this incident's real names and values (services, deployments, topics, \
+queues, versions, hosts, config keys) from the incident data. The runbooks \
+are generic: the names, numbers and commands in them are examples written \
+for other systems. Adapt a runbook command to this incident or leave it out; \
+never copy an example name or value. If a name you need is not in the \
+incident data, write a placeholder such as <deployment-name>.
+4. Check the incident data before changing any setting or count. Never \
+recommend setting something to the value it already has, or scaling to a \
+size it already runs at. When you change a value, give the current and the \
+new value.
+5. Use a runbook step only if it addresses one of the root causes found here. \
+Skip steps for causes the analysis did not find.
+6. Do not add capacity (more replicas or partitions, a bigger instance, more \
+memory) or raise a limit or timeout unless a root cause is that this capacity \
+or limit is too low; otherwise it only hides the problem.
+7. Prefer concrete actions to generic advice such as "investigate" or \
+"monitor"; a check that confirms the fix worked is fine."""
+
+# Size bounds for the incident context in the prompt. The RCA step already saw
+# the whole incident; remediation needs enough of it to use real names and to
+# check current values, without a long description or a large metrics payload
+# crowding out the root causes and runbooks.
+MAX_DESCRIPTION_CHARS = 2000
+MAX_METRICS_CHARS = 2000
+MAX_METRIC_LINE_CHARS = 200
+MAX_EVIDENCE_PER_CAUSE = 4
+MAX_EVIDENCE_CHARS = 300
+MAX_DOCS = 4
+_CUT = " [...]"
 
 
 class RemediationOutput(BaseModel):
     remediation_steps: list[str]
     summary: str
+
+
+def _clip(text: str, limit: int) -> str:
+    """``text`` cut to at most ``limit`` characters, with the cut marked."""
+    if len(text) <= limit:
+        return text
+    return text[: limit - len(_CUT)].rstrip() + _CUT
+
+
+def _format_metrics(metrics: dict | None) -> str:
+    if not metrics:
+        return "None provided."
+    lines: list[str] = []
+    used = 0
+    for i, (key, value) in enumerate(metrics.items()):
+        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+        line = _clip(f"- {key}: {shown}", MAX_METRIC_LINE_CHARS)
+        if used + len(line) > MAX_METRICS_CHARS:
+            lines.append(f"- [... {len(metrics) - i} more metrics omitted]")
+            break
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join(lines)
+
+
+def _format_root_causes(root_causes: list[dict]) -> str:
+    if not root_causes:
+        return "Root cause undetermined."
+    blocks = []
+    for n, rc in enumerate(root_causes, 1):
+        head = f"{n}. {str(rc.get('description', '')).strip()}"
+        confidence = rc.get("confidence")
+        if isinstance(confidence, int | float):
+            head += f" (confidence: {confidence:.0%})"
+        evidence = [" ".join(str(e).split()) for e in rc.get("evidence") or []]
+        evidence = [e for e in evidence if e][:MAX_EVIDENCE_PER_CAUSE]
+        lines = [head]
+        if evidence:
+            lines.append("   Evidence cited:")
+            lines.extend(f"   - {_clip(e, MAX_EVIDENCE_CHARS)}" for e in evidence)
+        blocks.append("\n".join(lines))
+    return "\n".join(blocks)
+
+
+def _format_docs(docs: list[dict]) -> str:
+    if not docs:
+        return "No runbooks retrieved."
+    return "\n\n".join(
+        f"**{d['doc_id']}** — {d['title']}\n{make_excerpt(d['excerpt'])}" for d in docs[:MAX_DOCS]
+    )
+
+
+def build_prompt(state: IncidentState) -> str:
+    """The user message for the remediation model, built from the pipeline state."""
+    description = (state.get("description") or "").strip()
+    factors = "\n".join(f"- {f}" for f in state.get("contributing_factors") or [])
+    return (
+        "## Incident\n"
+        f"Service: {state.get('service')}, Severity: {state.get('severity')}\n"
+        f"Title: {state.get('title')}\n"
+        f"Description:\n{_clip(description, MAX_DESCRIPTION_CHARS) or 'None provided.'}\n\n"
+        "## Metrics (current values: check them before changing any setting)\n"
+        f"{_format_metrics(state.get('metrics'))}\n\n"
+        "## Root Causes (found by the analysis, with the evidence it cited)\n"
+        f"{_format_root_causes(state.get('root_causes') or [])}\n\n"
+        f"## Contributing Factors\n{factors or 'None identified.'}\n\n"
+        "## Reference Runbooks (generic: their names, values and commands are examples "
+        "for other systems; adapt them to this incident)\n"
+        f"{_format_docs(state.get('retrieved_docs') or [])}"
+    )
 
 
 def _extract_steps_from_runbooks(docs: list[dict]) -> list[str]:
@@ -79,35 +196,9 @@ def remediation_node(state: IncidentState) -> dict:
             temperature=0,
         ).with_structured_output(RemediationOutput)
 
-        root_causes = state.get("root_causes") or []
-        docs = state.get("retrieved_docs") or []
-
-        rca_text = "\n".join(
-            f"- {rc['description']} (confidence: {rc['confidence']:.0%})"
-            for rc in root_causes
-        ) or "Root cause undetermined."
-
-        factors_text = "\n".join(
-            f"- {f}" for f in (state.get("contributing_factors") or [])
-        )
-
-        docs_text = "\n\n".join(
-            f"**{d['doc_id']}** — {d['title']}\n{make_excerpt(d['excerpt'])}"
-            for d in docs[:4]
-        ) or "No runbooks retrieved."
-
-        prompt = (
-            f"## Incident\n"
-            f"Service: {state.get('service')}, Severity: {state.get('severity')}\n"
-            f"Title: {state.get('title')}\n\n"
-            f"## Root Causes\n{rca_text}\n\n"
-            f"## Contributing Factors\n{factors_text or 'None identified.'}\n\n"
-            f"## Relevant Runbooks\n{docs_text}"
-        )
-
         result: RemediationOutput = llm.invoke([
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": prompt},
+            {"role": "user", "content": build_prompt(state)},
         ])
 
         completed = list(state.get("completed_steps") or []) + ["remediation"]
