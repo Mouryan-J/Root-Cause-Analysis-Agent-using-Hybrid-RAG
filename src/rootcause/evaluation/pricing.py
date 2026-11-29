@@ -11,6 +11,9 @@ PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     # Prompts of 100K tokens or fewer; every RCA prompt here is far below that.
     "claude-haiku-5-5": (0.10, 0.50),
     "gpt-4o-mini": (0.15, 0.60),
+    # Added 2026-11-29 for the remediation model comparison; list price as
+    # known then, not re-checked against OpenAI's pricing page.
+    "gpt-4o": (2.50, 10.00),
 }
 
 # Cohere rerank-english-v3.0: $2.00 per 1,000 searches (one query, up to 100 docs).

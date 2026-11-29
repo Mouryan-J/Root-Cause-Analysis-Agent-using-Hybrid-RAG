@@ -62,6 +62,7 @@ def test_price_for_matches_dated_model_ids():
     assert price_for("claude-haiku-4-5-20251001") == (1.00, 5.00)
     assert price_for("claude-haiku-5-5") == (0.10, 0.50)
     assert price_for("gpt-4o-mini-2024-07-18") == (0.15, 0.60)
+    assert price_for("gpt-4o-2024-08-06") == (2.50, 10.00)  # not mistaken for gpt-4o-mini
     assert price_for("some-new-model") is None
 
 

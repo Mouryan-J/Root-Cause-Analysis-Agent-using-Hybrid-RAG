@@ -223,16 +223,33 @@ class _FakeChat:
         return self.result
 
 
-def _patch_llm(monkeypatch, fake):
+def _patch_llm(monkeypatch, fake, model_remediation=""):
     def chat_openai(**kwargs):
         fake.kwargs = kwargs
         return fake
 
     monkeypatch.setattr(
         remediation, "get_settings",
-        lambda: types.SimpleNamespace(openai_api_key="fake-key", model_agents="fake-model"),
+        lambda: types.SimpleNamespace(
+            openai_api_key="fake-key", model_agents="fake-model", model_remediation=model_remediation,
+        ),
     )
     monkeypatch.setitem(sys.modules, "langchain_openai", types.SimpleNamespace(ChatOpenAI=chat_openai))
+
+
+def test_model_remediation_overrides_model_agents(monkeypatch):
+    fake = _FakeChat(RemediationOutput(remediation_steps=["s"], summary="s"))
+    _patch_llm(monkeypatch, fake, model_remediation="gpt-4o")
+    remediation_node(_kafka_state())
+    assert fake.kwargs["model"] == "gpt-4o"
+
+
+def test_model_remediation_defaults_to_empty_so_model_agents_is_used(monkeypatch):
+    from rootcause.core.config import get_settings
+
+    monkeypatch.delenv("MODEL_REMEDIATION", raising=False)
+    get_settings.cache_clear()
+    assert get_settings().model_remediation == ""
 
 
 def test_node_sends_the_system_prompt_and_the_built_prompt(monkeypatch):

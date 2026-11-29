@@ -225,7 +225,7 @@ def remediation_node(state: IncidentState) -> dict:
         from langchain_openai import ChatOpenAI  # type: ignore[import]
 
         llm = ChatOpenAI(
-            model=settings.model_agents,
+            model=settings.model_remediation or settings.model_agents,
             api_key=settings.openai_api_key,
             temperature=0,
         ).with_structured_output(RemediationOutput)

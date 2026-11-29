@@ -185,11 +185,15 @@ def main() -> int:
                         help="run with a Phase 3 retrieval experiment's settings (default: production)")
     parser.add_argument("--cohere-rpm", type=int, default=cohere_limit.TRIAL_LIMIT_PER_MINUTE - 4,
                         help="Cohere calls per minute (default fits a Trial key)")
+    parser.add_argument("--remediation-model", default=None,
+                        help="remediation step's model (default: MODEL_REMEDIATION, else MODEL_AGENTS)")
     args = parser.parse_args()
 
     cohere_limit.install(calls_per_minute=args.cohere_rpm)  # never let a 429 degrade results
     if args.model:
         os.environ["MODEL_RCA"] = args.model
+    if args.remediation_model:
+        os.environ["MODEL_REMEDIATION"] = args.remediation_model
     get_settings.cache_clear()
     settings = get_settings()
     model = settings.model_rca
@@ -240,6 +244,7 @@ def main() -> int:
         n_incidents=len(incidents), vectors_on=vectors_on, already_done=len(done), to_run=len(tasks),
         retrieval_experiment=args.retrieval_experiment, retriever_settings=retriever_settings(retriever),
         incidents_file=args.incidents_file.resolve().relative_to(REPO_ROOT).as_posix(),
+        remediation_model=settings.model_remediation or settings.model_agents,
         # Proves which version of the incidents ran (line endings normalized).
         incidents_sha256=hashlib.sha256(args.incidents_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
     )
