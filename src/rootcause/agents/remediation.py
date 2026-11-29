@@ -34,9 +34,7 @@ runbooks.
 Produce:
 - remediation_steps: at most 8 ordered steps, each a single actionable \
 sentence: first stop the impact, then fix the root causes, then prevent a \
-recurrence. At least one of the last steps must prevent this cause from \
-coming back: an alert on the signal that showed it, a test or validation \
-that would have caught the change, or a guard in the code or config.
+recurrence.
 - summary: 2-3 plain-English sentences on what happened, why, and the first \
 fix. Lead with the cause and its fix, not with a workaround.
 

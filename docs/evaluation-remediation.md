@@ -306,6 +306,19 @@ checks 8, 7, 7 of 10, judge correct, partial, partial
 (`summary_case_before_vs_v4.json`). Not adopted; the code is kept in its own
 commit and reverted to v3 in the next.
 
+## v5: one prevention line (not adopted)
+
+v3 unchanged except one line: at least one of the last steps must prevent the
+cause from coming back (an alert, a test or validation, a guard). Dev, v3 ->
+v5 (25 x 3; `summary_dev_v3_vs_v5.json`): key actions covered 0.651 -> 0.619
+(-0.032 [-0.076, +0.012], p = 0.17), coverage of the 3rd key action 49% -> 52%
+but of the 2nd 67% -> 57% (plans still used all 8 steps, so the extra step
+displaced a fix step), correct 24.0% both, runs with a wrong action 21.3% ->
+26.7% (noise), Top-1 100% both. Kafka case: checks 10, 9, 9 of 10
+(`summary_case_before_vs_v5.json`). No measurable gain; not adopted, kept in
+its own commit and reverted. After v4 and v5, prompt changes on gpt-4o-mini
+had stopped raising key-action coverage (about 0.65 on dev).
+
 ## Limitations
 
 - The rollback held-out set is 16 incidents aimed at one failure, drafted by
@@ -341,6 +354,7 @@ All in `data/eval/remediation/`:
 | `results/heldout_v2.jsonl` | v2 on the held-out set | held-out-set commit (v2 `remediation.py`) |
 | `results/diagnosis_after_v3_dev.jsonl`, `results/case_after_v3.jsonl`, `results/heldout_v3.jsonl` | v3 | v3 commit |
 | `results/diagnosis_after_v4_dev.jsonl`, `results/case_after_v4.jsonl` | v4 (not adopted) | v4 experiment commit |
+| `results/diagnosis_after_v5_dev.jsonl`, `results/case_after_v5.jsonl` | v5 (not adopted) | v5 experiment commit |
 | `results/diagnosis_after_v3_dev_discarded_usage_limit.jsonl` | 4 v3 dev runs that hit the API usage limit (set aside, rerun) | v3 commit |
 | `results/summary_*.json` | the comparisons above, written by `scripts/eval_remediation_report.py --json` | |
 
