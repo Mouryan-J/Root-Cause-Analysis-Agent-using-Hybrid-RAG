@@ -4,5 +4,5 @@ budget_alert_email = "you@example.com"
 # Optional overrides:
 # region            = "us-east-1"
 # instance_type     = "t3.medium"
-# github_repository = "Mouryan-J/RootCause"
+# github_repository = "Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG"  # must match the repo's current name
 # create_github_oidc_provider = false  # if the account already has GitHub's OIDC provider

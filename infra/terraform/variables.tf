@@ -43,7 +43,7 @@ variable "public_daily_limit_total" {
 variable "github_repository" {
   description = "owner/name of the GitHub repository allowed to deploy."
   type        = string
-  default     = "Mouryan-J/RootCause"
+  default     = "Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG"
 }
 
 variable "github_branch" {

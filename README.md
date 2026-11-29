@@ -1,6 +1,6 @@
 # RootCauseAnalysis
 
-[![CI](https://github.com/Mouryan-J/RootCause/actions/workflows/ci.yml/badge.svg)](https://github.com/Mouryan-J/RootCause/actions/workflows/ci.yml)
+[![CI](https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 [![Deploy](https://img.shields.io/badge/backend-render-46E3B7.svg)](https://rootcause-api.onrender.com)
 [![Frontend](https://img.shields.io/badge/frontend-vercel-black.svg)](https://root-cause-psi.vercel.app)
@@ -208,8 +208,8 @@ The simplest way is Docker Compose (below). To run the pieces yourself:
 
 ```bash
 # Clone
-git clone https://github.com/Mouryan-J/RootCause.git
-cd RootCause
+git clone https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG.git
+cd Root-Cause-Analysis-Agent-using-Hybrid-RAG
 
 # Backend: the API and the worker are separate processes
 cp .env.example .env          # fill in API keys; never commit .env
