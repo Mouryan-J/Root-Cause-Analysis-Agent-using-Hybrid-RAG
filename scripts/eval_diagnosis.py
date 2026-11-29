@@ -52,7 +52,7 @@ from rootcause.evaluation.pricing import (
 )
 from rootcause.evaluation.remediation_judge import judge_remediation
 from rootcause.evaluation.runinfo import REPO_ROOT, run_metadata
-from rootcause.evaluation.scoring import evidence_precision, judge_root_causes
+from rootcause.evaluation.scoring import api_failure, evidence_precision, judge_root_causes
 from rootcause.rag.retriever import get_retriever
 
 DEFAULT_OUT = RESULTS_DIR / "diagnosis_raw.jsonl"
@@ -114,6 +114,13 @@ def execute(incident: dict, config: str, run: int, model: str, vectors_on: bool)
         remediation = judge_remediation(incident, state.get("remediation_steps") or [])
     judge_usage = {m: {"input_tokens": u.get("input_tokens", 0), "output_tokens": u.get("output_tokens", 0)}
                    for m, u in judge_cb.usage_metadata.items()}
+
+    # An API outage (connection drop, usage limit, rate limit) makes every node
+    # fall back, which would otherwise be saved as an "ok" run that a resume
+    # skips. Mark it as an error instead: it is rerun, and 5 in a row stop the run.
+    outage = api_failure(result["step_errors"], (remediation or {}).get("error"))
+    if outage:
+        return {**base, "status": "error", "error": f"API failure: {outage}"}
 
     llm_usage = _merge_usage(result["usage"])
     llm_cost, unpriced = usage_cost(llm_usage)

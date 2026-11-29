@@ -20,7 +20,12 @@ from rootcause.evaluation.metrics import (
 from rootcause.evaluation.pipeline import EMPTY_GRAPH, run_config, steps_for
 from rootcause.evaluation.pricing import price_for, usage_cost
 from rootcause.evaluation.remediation_judge import _fit, format_judge_input, remediation_verdict
-from rootcause.evaluation.scoring import evidence_precision, judge_root_causes, plan_checks
+from rootcause.evaluation.scoring import (
+    api_failure,
+    evidence_precision,
+    judge_root_causes,
+    plan_checks,
+)
 
 # ── metrics ──────────────────────────────────────────────────────────────────
 
@@ -412,3 +417,23 @@ def test_regression_cases_are_valid_incidents_with_checks():
         assert validate_incident({**case, "requires_graph": False}, doc_ids, {}) == []
         assert case["split"] == "case"
         assert plan_checks(case["remediation_checks"], ["x"], "")  # every regex compiles
+
+
+@pytest.mark.parametrize("step_errors, judge_error, failed_step", [
+    ({"rca": "Connection error.", "remediation": "Connection error."}, "Connection error.", "rca"),
+    ({}, "Error code: 400 - {'error': {'message': 'You have reached your specified API usage limits.'}}",
+     "remediation_judge"),
+    ({"triage": "Error code: 429 - rate_limit_error"}, None, "triage"),
+    ({"rca": "Error code: 529 - overloaded_error"}, None, "rca"),
+])
+def test_api_failure_flags_outages(step_errors, judge_error, failed_step):
+    assert api_failure(step_errors, judge_error).startswith(f"{failed_step}: ")
+
+
+def test_api_failure_ignores_model_output_errors():
+    """A malformed structured output from the model is the system's own failure:
+    it stays a scored run, not an infrastructure error."""
+    parse_error = "1 validation error for RCAOutput\n  Value error, Unterminated string starting at: line 1"
+    assert api_failure({"rca": parse_error}) is None
+    assert api_failure({}, None) is None
+    assert api_failure(None) is None

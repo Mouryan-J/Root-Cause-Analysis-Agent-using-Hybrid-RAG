@@ -71,3 +71,28 @@ def plan_checks(checks: dict, steps: list[str], summary: str = "") -> dict[str, 
     for name, pattern in (checks.get("summary_forbidden") or {}).items():
         results[f"summary: no {name}"] = not re.search(pattern, summary or "")
     return results
+
+
+# Errors raised by the API clients (HTTP status errors, dropped connections,
+# timeouts), as opposed to the model's own output failing to parse, which is
+# real system behaviour and stays a scored result.
+_API_FAILURE = re.compile(
+    r"Error code: \d{3}|Connection error|APIConnectionError|APITimeoutError|Request timed out|"
+    r"RateLimitError|usage limits|overloaded",
+    re.IGNORECASE,
+)
+
+
+def api_failure(step_errors: dict[str, str] | None, judge_error: str | None = None) -> str | None:
+    """Which step an API failure hit ("rca: Connection error."), or None.
+
+    ``step_errors`` maps pipeline steps to the error each caught (the run's
+    ``step_errors``); ``judge_error`` is the remediation judge's error, if any.
+    """
+    errors = dict(step_errors or {})
+    if judge_error:
+        errors["remediation_judge"] = judge_error
+    for step, message in errors.items():
+        if _API_FAILURE.search(str(message)):
+            return f"{step}: {str(message)[:200]}"
+    return None
