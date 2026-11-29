@@ -31,6 +31,9 @@ class IncidentState(TypedDict, total=False):
 
     # ── RCA output ────────────────────────────────────────────────────────────
     root_causes: list[dict]         # [{description, confidence, evidence: []}]
+    # What the model returned before the grounding filter; used by the eval
+    # to measure evidence precision. Not shown to users.
+    root_causes_unfiltered: list[dict]
     contributing_factors: list[str]
     fallback: bool                  # True if rca_node hit its content-free fallback path
 

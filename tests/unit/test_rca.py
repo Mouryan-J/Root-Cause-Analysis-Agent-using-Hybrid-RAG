@@ -259,6 +259,40 @@ def test_rca_node_keeps_evidence_citing_dependency_graph(monkeypatch):
     assert len(result["root_causes"]) == 1
 
 
+def test_sampling_kwargs_only_for_models_that_accept_temperature():
+    from rootcause.agents.rca import _sampling_kwargs
+
+    assert _sampling_kwargs("claude-haiku-4-5-20251001") == {"temperature": 0}
+    # Claude Haiku 5.5 returns a 400 for any non-default temperature.
+    assert _sampling_kwargs("claude-haiku-5-5") == {}
+
+
+def test_rca_node_sends_no_temperature_to_haiku_5_5(monkeypatch):
+    from rootcause.agents import rca as rca_module
+
+    captured = {}
+    fake_llm = _FakeLLM([
+        RCAOutput(root_causes=[RootCauseItem(description="d", confidence=0.9, evidence=["log line present"])],
+                  contributing_factors=[]),
+    ])
+
+    def fake_chat(**kwargs):
+        captured.update(kwargs)
+        return fake_llm
+
+    monkeypatch.setattr(
+        rca_module, "get_settings",
+        lambda: types.SimpleNamespace(anthropic_api_key="fake-key", model_rca="claude-haiku-5-5"),
+    )
+    monkeypatch.setitem(sys.modules, "langchain_anthropic", types.SimpleNamespace(ChatAnthropic=fake_chat))
+
+    result = rca_module.rca_node({"title": "t", "service": "s", "severity": "high", "logs": "log line present"})
+
+    assert "temperature" not in captured
+    assert captured["model"] == "claude-haiku-5-5"
+    assert result["root_causes_unfiltered"][0]["description"] == "d"
+
+
 def test_rca_node_falls_back_after_retry_also_fails(monkeypatch):
     fake_llm = _FakeLLM([RuntimeError("truncated JSON"), RuntimeError("still truncated")])
     rca_module = _patch_llm(monkeypatch, fake_llm)

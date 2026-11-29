@@ -178,6 +178,30 @@ def test_missing_vector_config_is_a_warning_not_info(monkeypatch, caplog):
     assert any(r.levelname == "WARNING" and "BM25-only" in r.getMessage() for r in caplog.records)
 
 
+def test_rerank_failure_is_logged_at_error_and_counted(monkeypatch, caplog):
+    class FailingClient:
+        def __init__(self, api_key):
+            pass
+
+        def rerank(self, **kwargs):
+            raise RuntimeError("429 too many requests")
+
+    fake_module = types.ModuleType("cohere")
+    fake_module.Client = FailingClient
+    monkeypatch.setitem(sys.modules, "cohere", fake_module)
+    retriever = HybridRetriever()
+    results = [
+        RetrievalResult(doc_id=f"D{i}", title="t", content="c", source="runbook", score=0.0, metadata={})
+        for i in range(3)
+    ]
+    with caplog.at_level("DEBUG", logger="rootcause.rag.retriever"):
+        out = retriever.rerank("q", results, cohere_api_key="fake-key", top_k=2)
+
+    assert [r.doc_id for r in out] == ["D0", "D1"]  # still serves the fused order
+    assert retriever.rerank_failures == 1
+    assert any(r.levelname == "ERROR" for r in caplog.records)
+
+
 def test_rerank_returns_empty_when_all_below_min_score(monkeypatch):
     monkeypatch.setitem(sys.modules, "cohere", _fake_cohere_module([0.01, 0.02]))
     retriever = HybridRetriever()

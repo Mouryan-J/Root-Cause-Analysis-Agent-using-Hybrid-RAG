@@ -1,5 +1,10 @@
 # RCA Reasoning Evaluation
 
+> **Superseded for headline numbers.** The current benchmark is the Phase 2
+> evaluation in [`evaluation-phase2.md`](evaluation-phase2.md): 220 retrieval
+> queries and 50 diagnosis incidents with a held-out test split. This document
+> records the earlier 29-incident benchmarks and the bugs they caught.
+
 `retrieval_eval.jsonl` (see README) measures whether the hybrid BM25+Qdrant+Cohere
 stack can find the right runbook for a query. It does not measure whether the
 system reaches the correct *diagnosis* — and its queries largely reuse the

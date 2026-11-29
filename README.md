@@ -16,7 +16,7 @@ A multi-agent AI system that investigates production incidents and produces rank
 ## Features
 
 - **Multi-agent RCA pipeline**: LangGraph supervisor routes through triage → retrieval → RCA → remediation agents in sequence
-- **Hybrid RAG retrieval**: BM25 + Qdrant vector search fused with Reciprocal Rank Fusion, then Cohere reranked for precision
+- **Hybrid RAG retrieval**: BM25 + Qdrant vector search fused with Reciprocal Rank Fusion, then Cohere reranked (the reranker currently lowers recall; see [Evaluation](#evaluation))
 - **Service dependency graph**: Neo4j graph of upstream/downstream service relationships, visualized on the results page
 - **Ranked root causes**: 1–3 hypotheses with confidence scores (0–100%), evidence citations, and contributing factors
 - **Remediation steps**: concrete, numbered fix steps referencing matched runbooks
@@ -28,52 +28,36 @@ A multi-agent AI system that investigates production incidents and produces rank
 
 ---
 
-## Retrieval Evaluation
+## Evaluation
 
-> **Correction:** this table's second column used to be labelled "Hybrid (BM25 + Qdrant + Cohere)", but vector search was never part of it. The retriever called `QdrantClient.search()`, which `qdrant-client` 1.18.0 (the version pinned in `uv.lock` when these numbers were measured) no longer has. The error was logged only at DEBUG level, so every query fell back to BM25 without warning. The column really measures **BM25 + Cohere rerank**. The vector call is now fixed and its failures are logged as errors. No raw result file was committed for this table; the rebuilt evaluation will re-measure retrieval with its raw results committed.
+Measured on the **held-out test split** of the Phase 2 benchmark. Every number below comes from the committed raw files in [`data/eval/phase2/results/`](data/eval/phase2/results/) (all tables, both splits: [`REPORT.md`](data/eval/phase2/results/REPORT.md)). Method, datasets and judges: [`docs/evaluation-phase2.md`](docs/evaluation-phase2.md).
 
-Evaluated on 50 queries across database, cache, and infrastructure categories with ground-truth runbook mappings.
+**Retrieval.** 94 held-out queries (of 220) written in the style of real alerts, log lines and Slack reports, avoiding the runbooks' own wording, over 252 documents.
 
-| Metric | BM25-only | BM25 + Cohere rerank (vector search was not running) | Difference |
+| Config | Recall@1 | Recall@3 | MRR |
 |---|---|---|---|
-| Recall@1 | 84.0% | 96.0% | +12.0% |
-| Recall@3 | 92.0% | 98.0% | +6.0% |
-| Recall@5 | 98.0% | 98.0% | +0.0% |
-| MRR | 89.5% | 97.0% | +7.5% |
+| BM25 | 39.4% | 45.7% | 0.447 |
+| BM25 + Qdrant vectors (RRF) | **50.0%** | **62.8%** | **0.584** |
+| BM25 + Qdrant + Cohere rerank (production) | 18.1% | 18.1% | 0.181 |
 
-Reranking put the correct runbook first 96% of the time, compared to 84% for BM25 alone. These queries reuse their target runbook's own wording, so they are an easy test.
+The production reranker currently makes retrieval worse. On 75 of the 94 queries it scores every candidate below its 0.05 cut-off, so nothing is returned; in 43 of those the right runbook had been in the top 3 before reranking. This is the first thing Phase 3 fixes.
 
-> Run `uv run python scripts/run_eval.py` to reproduce.
+**Diagnosis.** 25 held-out incidents x 3 runs. Each incident has one true cause among 3-4 tempting candidates, plus a remediation answer key (key actions a fix must include, wrong actions it must not). Production configuration (triage, retrieval, dependency graph, RCA, remediation):
 
----
+| RCA model | Top-1 (95% CI) | Evidence precision | Remediation correct or partial | Consistency over 3 runs | p50 latency | Cost per run |
+|---|---|---|---|---|---|---|
+| Claude Haiku 4.5 (current) | 96.0% (92-100) | 87.7% | 60.0% | 88.0% | 21.2 s | $0.0113 |
+| Claude Haiku 5.5 | 100.0% (100-100) | 86.2% | 82.7% | 100.0% | 13.6 s | $0.0034 |
 
-## RCA Reasoning Evaluation
+What the baseline shows:
 
-The retrieval benchmark above tests document search, not diagnosis — its queries reuse the target runbook's own wording, so a high score mostly proves the embedding/BM25 stack finds the right document. This benchmark tests diagnosis directly: 8 hand-authored incidents (`rca_eval_v2.jsonl`) across 7 failure classes — resource contention, feature-flag regressions, schema mismatches, dependency-version skew, cascading third-party latency, a cache-invalidation race — where the title and logs never name the failure mode, and every wrong candidate cause shares real evidence with the correct one rather than being an obvious miss. A separate LLM (not the one being graded) judges whether the top-ranked hypothesis names the actual mechanism.
+- **Top-1 is at its ceiling.** A bare LLM call with no retrieval or graph also names the true cause in every test run, so Top-1 cannot show what retrieval or the graph add. Retrieval, remediation and evidence precision are the metrics that move.
+- **Retrieval currently hurts remediation:** with Haiku 4.5, correct-or-partial falls from 78.7% (bare LLM) to 61.3% once retrieved documents are added, consistent with the reranker problem above.
+- **Haiku 5.5 matches or beats Haiku 4.5** at 30% of the cost and 36% lower median latency.
 
-**General reasoning**
+The judges are LLMs on a different provider from the model they grade. A 20% sample of their decisions is being hand-checked; agreement will be published with it. Earlier, smaller benchmarks are kept as history in [`docs/evaluation.md`](docs/evaluation.md).
 
-| | Top-1 | Top-3 | Hallucination | Fallback |
-|---|---|---|---|---|
-| Bare LLM, no retrieval/graph | 100% (n=7) | 100% (n=7) | 7.1%\* | 12.5% |
-| Full pipeline | 100% (n=8) | 100% (n=8) | 0.0% | 0.0% |
-
-\* Checked by hand: both flagged citations were real evidence, not fabrications — see `docs/evaluation.md`.
-
-A bare LLM call ties the full pipeline here. When the logs already name every service involved, the extra retrieval/graph/triage machinery doesn't change the verdict — so the next test removed that shortcut.
-
-**Graph-dependency probe**
-
-3 incidents (`rca_eval_graph_test.jsonl`) where the logs give only a *type* signature — a lock-wait-timeout implies a database, key-eviction implies a cache — and never name the dependency itself:
-
-| | Named the actual dependency |
-|---|---|
-| Bare LLM | 0/3 — generic ("a downstream transactional store") |
-| Full pipeline | 3/3 — specific ("lock contention on postgres") |
-
-This is the one measured case where the dependency graph earns its place: it turns a type-correct guess into an actionable diagnosis. Full methodology, worked examples, and two production bugs this evaluation caught along the way are in [`docs/evaluation.md`](docs/evaluation.md).
-
-> Run `uv run python scripts/run_rca_eval.py` to reproduce (makes real LLM calls).
+> Reproduce: `scripts/eval_retrieval.py`, `scripts/eval_diagnosis.py`, then `scripts/eval_report.py` (real API calls, about $7 for both models).
 
 ---
 
@@ -174,6 +158,7 @@ rootcause/
 │   ├── api/             # FastAPI routes, schemas, middleware
 │   ├── core/            # Config, security, telemetry (Langfuse)
 │   ├── db/              # SQLAlchemy models, PostgreSQL, Redis, Neo4j clients
+│   ├── evaluation/      # Eval harness: datasets, pipeline configs, judges, metrics, pricing
 │   └── rag/             # Corpus loader, BM25 + Qdrant hybrid retriever
 ├── frontend/
 │   └── src/
@@ -182,13 +167,21 @@ rootcause/
 │       └── lib/         # API client
 ├── data/
 │   ├── corpus/          # 252 runbooks and postmortems (source documents)
-│   └── eval/            # retrieval_eval.jsonl (50 queries) + rca_eval.jsonl (18 incidents, v1) + rca_eval_v2.jsonl (8 incidents, hardened schema)
+│   └── eval/
+│       ├── phase2/      # 220 retrieval queries, 50 diagnosis incidents, raw results, judge review sheet
+│       └── ...          # earlier, superseded eval sets
 ├── scripts/
 │   ├── seed_graph.py    # Populates Neo4j with 11 services + 21 dependency edges
-│   ├── run_eval.py      # BM25 vs Hybrid retrieval benchmark
-│   └── run_rca_eval.py  # RCA reasoning benchmark (bare LLM vs full pipeline, LLM-judged)
+│   ├── eval_build_datasets.py  # Validates the Phase 2 datasets and assigns dev/test splits
+│   ├── eval_retrieval.py       # Retrieval benchmark: bm25, bm25_rerank, hybrid, hybrid_rerank
+│   ├── eval_diagnosis.py       # Diagnosis benchmark: bare LLM vs retrieval only vs full pipeline
+│   ├── eval_report.py          # Raw results -> summary.json + REPORT.md
+│   ├── eval_review_sheet.py    # 20% judge hand-check sample and agreement
+│   └── run_eval.py, run_rca_eval.py  # earlier benchmarks (superseded)
 ├── docs/
-│   └── evaluation.md    # RCA reasoning eval methodology, results, worked failure cases
+│   ├── evaluation-phase2.md  # Current baseline: method, results, findings
+│   ├── evaluation-judges.md  # Judge prompts, verbatim
+│   └── evaluation.md         # Earlier benchmarks (superseded)
 └── tests/
     ├── unit/            # config, auth + CORS, retrieval, excerpts, RCA parsing/grounding/retry, Redis fallback
     └── integration/     # API tests: mocked DBs, and against a real PostgreSQL

@@ -183,6 +183,15 @@ RETRY_NOTE = (
 )
 
 
+# Models that still accept temperature=0. Claude Haiku 5.5 and the other 5.x
+# models reject any non-default sampling parameter with a 400, so they get none.
+_TEMPERATURE_ZERO_MODEL_PREFIXES = ("claude-haiku-4-5", "claude-3")
+
+
+def _sampling_kwargs(model: str) -> dict:
+    return {"temperature": 0} if model.startswith(_TEMPERATURE_ZERO_MODEL_PREFIXES) else {}
+
+
 def _invoke_rca(llm, incident_text: str, retry: bool = False) -> RCAOutput:
     content = f"{SYSTEM_PROMPT}\n\n{incident_text}"
     if retry:
@@ -202,8 +211,8 @@ def rca_node(state: IncidentState) -> dict:
         llm = ChatAnthropic(
             model=settings.model_rca,
             api_key=settings.anthropic_api_key,
-            temperature=0,
             max_tokens=2048,
+            **_sampling_kwargs(settings.model_rca),
         ).with_structured_output(RCAOutput)
 
         docs = state.get("retrieved_docs") or []
@@ -256,6 +265,7 @@ def rca_node(state: IncidentState) -> dict:
 
         return {
             "root_causes": [rc.model_dump() for rc in grounded_root_causes],
+            "root_causes_unfiltered": [rc.model_dump() for rc in result.root_causes],
             "contributing_factors": result.contributing_factors,
             "runbooks_referenced": runbooks_referenced,
             "model_used": settings.model_rca,

@@ -78,6 +78,8 @@ class HybridRetriever:
         # Counts queries whose vector leg failed and fell back to BM25-only, so
         # evals and monitoring can tell "hybrid" results from silent fallbacks.
         self.vector_failures = 0
+        # Same for the Cohere rerank step, which falls back to the fused order.
+        self.rerank_failures = 0
 
     def _init(self) -> None:
         if self._initialized:
@@ -225,8 +227,9 @@ class HybridRetriever:
             if not grounded:
                 log.info("All reranked docs scored below %.2f, returning none", MIN_RERANK_SCORE)
             return grounded
-        except Exception as exc:
-            log.debug("Cohere rerank failed, using fused order: %s", exc)
+        except Exception:
+            self.rerank_failures += 1
+            log.exception("Cohere rerank failed; returning the unreranked fused order.")
             return results[:top_k]
 
 

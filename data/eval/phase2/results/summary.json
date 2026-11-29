@@ -1,0 +1,1780 @@
+{
+  "retrieval": {
+    "_meta": {
+      "timestamp": "2026-11-28T22:35:14+00:00",
+      "git_commit": "13e41f63b47c88e6f13f0f724506ce3b86bf1f33",
+      "git_dirty": true,
+      "code_fingerprint": "580d86130719f33388f3eb740f8a12b47c0dddd5f3aed781a8f82b450b9fd0ac",
+      "kind": "retrieval",
+      "n_queries": 220,
+      "corpus_size": 252,
+      "top_k": 6,
+      "configs": [
+        "bm25",
+        "bm25_rerank",
+        "hybrid",
+        "hybrid_rerank"
+      ]
+    },
+    "bm25": {
+      "all": {
+        "n": 220,
+        "recall@1": 0.3864,
+        "recall@3": 0.4727,
+        "mrr": 0.4486,
+        "latency_ms_p50": 1.1,
+        "latency_ms_p90": 2.0,
+        "empty_results": 0,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.0,
+        "by_difficulty": {
+          "easy": {
+            "n": 44,
+            "recall@1": 0.6818,
+            "recall@3": 0.7727,
+            "mrr": 0.7383,
+            "latency_ms_p50": 0.7,
+            "latency_ms_p90": 1.1,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          },
+          "medium": {
+            "n": 77,
+            "recall@1": 0.4416,
+            "recall@3": 0.4935,
+            "mrr": 0.4977,
+            "latency_ms_p50": 1.1,
+            "latency_ms_p90": 1.7,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          },
+          "hard": {
+            "n": 99,
+            "recall@1": 0.2121,
+            "recall@3": 0.3232,
+            "mrr": 0.2817,
+            "latency_ms_p50": 1.4,
+            "latency_ms_p90": 2.3,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          }
+        }
+      },
+      "dev": {
+        "n": 126,
+        "recall@1": 0.381,
+        "recall@3": 0.4841,
+        "mrr": 0.4496,
+        "latency_ms_p50": 1.1,
+        "latency_ms_p90": 2.0,
+        "empty_results": 0,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.0,
+        "by_difficulty": {
+          "easy": {
+            "n": 25,
+            "recall@1": 0.68,
+            "recall@3": 0.8,
+            "mrr": 0.75,
+            "latency_ms_p50": 0.8,
+            "latency_ms_p90": 1.3,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          },
+          "medium": {
+            "n": 46,
+            "recall@1": 0.4348,
+            "recall@3": 0.5,
+            "mrr": 0.4932,
+            "latency_ms_p50": 1.1,
+            "latency_ms_p90": 1.7,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          },
+          "hard": {
+            "n": 55,
+            "recall@1": 0.2,
+            "recall@3": 0.3273,
+            "mrr": 0.2767,
+            "latency_ms_p50": 1.3,
+            "latency_ms_p90": 2.3,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          }
+        }
+      },
+      "test": {
+        "n": 94,
+        "recall@1": 0.3936,
+        "recall@3": 0.4574,
+        "mrr": 0.4473,
+        "latency_ms_p50": 1.1,
+        "latency_ms_p90": 2.0,
+        "empty_results": 0,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.0,
+        "by_difficulty": {
+          "easy": {
+            "n": 19,
+            "recall@1": 0.6842,
+            "recall@3": 0.7368,
+            "mrr": 0.723,
+            "latency_ms_p50": 0.6,
+            "latency_ms_p90": 1.1,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          },
+          "medium": {
+            "n": 31,
+            "recall@1": 0.4516,
+            "recall@3": 0.4839,
+            "mrr": 0.5044,
+            "latency_ms_p50": 1.1,
+            "latency_ms_p90": 1.7,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          },
+          "hard": {
+            "n": 44,
+            "recall@1": 0.2273,
+            "recall@3": 0.3182,
+            "mrr": 0.288,
+            "latency_ms_p50": 1.4,
+            "latency_ms_p90": 2.2,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0
+          }
+        }
+      }
+    },
+    "bm25_rerank": {
+      "all": {
+        "n": 220,
+        "recall@1": 0.1818,
+        "recall@3": 0.1818,
+        "mrr": 0.1818,
+        "latency_ms_p50": 590.1,
+        "latency_ms_p90": 1103.7,
+        "empty_results": 179,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.44,
+        "by_difficulty": {
+          "easy": {
+            "n": 44,
+            "recall@1": 0.6364,
+            "recall@3": 0.6364,
+            "mrr": 0.6364,
+            "latency_ms_p50": 608.0,
+            "latency_ms_p90": 868.3,
+            "empty_results": 16,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.088
+          },
+          "medium": {
+            "n": 77,
+            "recall@1": 0.1039,
+            "recall@3": 0.1039,
+            "mrr": 0.1039,
+            "latency_ms_p50": 598.4,
+            "latency_ms_p90": 1408.0,
+            "empty_results": 69,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.154
+          },
+          "hard": {
+            "n": 99,
+            "recall@1": 0.0404,
+            "recall@3": 0.0404,
+            "mrr": 0.0404,
+            "latency_ms_p50": 577.4,
+            "latency_ms_p90": 1379.0,
+            "empty_results": 94,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.198
+          }
+        }
+      },
+      "dev": {
+        "n": 126,
+        "recall@1": 0.1905,
+        "recall@3": 0.1905,
+        "mrr": 0.1905,
+        "latency_ms_p50": 608.7,
+        "latency_ms_p90": 1446.9,
+        "empty_results": 102,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.252,
+        "by_difficulty": {
+          "easy": {
+            "n": 25,
+            "recall@1": 0.64,
+            "recall@3": 0.64,
+            "mrr": 0.64,
+            "latency_ms_p50": 650.3,
+            "latency_ms_p90": 942.2,
+            "empty_results": 9,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.05
+          },
+          "medium": {
+            "n": 46,
+            "recall@1": 0.087,
+            "recall@3": 0.087,
+            "mrr": 0.087,
+            "latency_ms_p50": 618.2,
+            "latency_ms_p90": 1625.1,
+            "empty_results": 42,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.092
+          },
+          "hard": {
+            "n": 55,
+            "recall@1": 0.0727,
+            "recall@3": 0.0727,
+            "mrr": 0.0727,
+            "latency_ms_p50": 581.8,
+            "latency_ms_p90": 1596.4,
+            "empty_results": 51,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.11
+          }
+        }
+      },
+      "test": {
+        "n": 94,
+        "recall@1": 0.1702,
+        "recall@3": 0.1702,
+        "mrr": 0.1702,
+        "latency_ms_p50": 557.7,
+        "latency_ms_p90": 868.3,
+        "empty_results": 77,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.188,
+        "by_difficulty": {
+          "easy": {
+            "n": 19,
+            "recall@1": 0.6316,
+            "recall@3": 0.6316,
+            "mrr": 0.6316,
+            "latency_ms_p50": 581.8,
+            "latency_ms_p90": 817.2,
+            "empty_results": 7,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.038
+          },
+          "medium": {
+            "n": 31,
+            "recall@1": 0.129,
+            "recall@3": 0.129,
+            "mrr": 0.129,
+            "latency_ms_p50": 573.6,
+            "latency_ms_p90": 1191.2,
+            "empty_results": 27,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.062
+          },
+          "hard": {
+            "n": 44,
+            "recall@1": 0.0,
+            "recall@3": 0.0,
+            "mrr": 0.0,
+            "latency_ms_p50": 557.3,
+            "latency_ms_p90": 834.9,
+            "empty_results": 43,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.088
+          }
+        }
+      }
+    },
+    "hybrid": {
+      "all": {
+        "n": 220,
+        "recall@1": 0.4864,
+        "recall@3": 0.6409,
+        "mrr": 0.5744,
+        "latency_ms_p50": 643.1,
+        "latency_ms_p90": 1076.0,
+        "empty_results": 0,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.0007,
+        "by_difficulty": {
+          "easy": {
+            "n": 44,
+            "recall@1": 0.8182,
+            "recall@3": 0.8864,
+            "mrr": 0.8595,
+            "latency_ms_p50": 675.9,
+            "latency_ms_p90": 1338.0,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0001
+          },
+          "medium": {
+            "n": 77,
+            "recall@1": 0.5714,
+            "recall@3": 0.7013,
+            "mrr": 0.6481,
+            "latency_ms_p50": 611.0,
+            "latency_ms_p90": 1002.4,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0002
+          },
+          "hard": {
+            "n": 99,
+            "recall@1": 0.2727,
+            "recall@3": 0.4848,
+            "mrr": 0.3903,
+            "latency_ms_p50": 682.8,
+            "latency_ms_p90": 1215.2,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0003
+          }
+        }
+      },
+      "dev": {
+        "n": 126,
+        "recall@1": 0.4762,
+        "recall@3": 0.6508,
+        "mrr": 0.5674,
+        "latency_ms_p50": 642.0,
+        "latency_ms_p90": 1076.0,
+        "empty_results": 0,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.0004,
+        "by_difficulty": {
+          "easy": {
+            "n": 25,
+            "recall@1": 0.84,
+            "recall@3": 0.92,
+            "mrr": 0.8797,
+            "latency_ms_p50": 652.2,
+            "latency_ms_p90": 1338.0,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0001
+          },
+          "medium": {
+            "n": 46,
+            "recall@1": 0.5435,
+            "recall@3": 0.6957,
+            "mrr": 0.6355,
+            "latency_ms_p50": 638.5,
+            "latency_ms_p90": 934.6,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0001
+          },
+          "hard": {
+            "n": 55,
+            "recall@1": 0.2545,
+            "recall@3": 0.4909,
+            "mrr": 0.3686,
+            "latency_ms_p50": 660.5,
+            "latency_ms_p90": 1326.7,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0002
+          }
+        }
+      },
+      "test": {
+        "n": 94,
+        "recall@1": 0.5,
+        "recall@3": 0.6277,
+        "mrr": 0.5837,
+        "latency_ms_p50": 651.8,
+        "latency_ms_p90": 1215.2,
+        "empty_results": 0,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.0003,
+        "by_difficulty": {
+          "easy": {
+            "n": 19,
+            "recall@1": 0.7895,
+            "recall@3": 0.8421,
+            "mrr": 0.8329,
+            "latency_ms_p50": 757.5,
+            "latency_ms_p90": 1585.4,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0001
+          },
+          "medium": {
+            "n": 31,
+            "recall@1": 0.6129,
+            "recall@3": 0.7097,
+            "mrr": 0.6668,
+            "latency_ms_p50": 580.1,
+            "latency_ms_p90": 1333.2,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0001
+          },
+          "hard": {
+            "n": 44,
+            "recall@1": 0.2955,
+            "recall@3": 0.4773,
+            "mrr": 0.4175,
+            "latency_ms_p50": 682.8,
+            "latency_ms_p90": 1026.0,
+            "empty_results": 0,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0001
+          }
+        }
+      }
+    },
+    "hybrid_rerank": {
+      "all": {
+        "n": 220,
+        "recall@1": 0.2136,
+        "recall@3": 0.2136,
+        "mrr": 0.2136,
+        "latency_ms_p50": 1465.9,
+        "latency_ms_p90": 3611.6,
+        "empty_results": 171,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.4407,
+        "by_difficulty": {
+          "easy": {
+            "n": 44,
+            "recall@1": 0.6818,
+            "recall@3": 0.6818,
+            "mrr": 0.6818,
+            "latency_ms_p50": 1466.3,
+            "latency_ms_p90": 2376.6,
+            "empty_results": 14,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0881
+          },
+          "medium": {
+            "n": 77,
+            "recall@1": 0.1558,
+            "recall@3": 0.1558,
+            "mrr": 0.1558,
+            "latency_ms_p50": 1339.7,
+            "latency_ms_p90": 3324.8,
+            "empty_results": 65,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.1542
+          },
+          "hard": {
+            "n": 99,
+            "recall@1": 0.0505,
+            "recall@3": 0.0505,
+            "mrr": 0.0505,
+            "latency_ms_p50": 1619.9,
+            "latency_ms_p90": 4765.1,
+            "empty_results": 92,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.1983
+          }
+        }
+      },
+      "dev": {
+        "n": 126,
+        "recall@1": 0.2381,
+        "recall@3": 0.2381,
+        "mrr": 0.2381,
+        "latency_ms_p50": 1395.9,
+        "latency_ms_p90": 4131.6,
+        "empty_results": 96,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.2524,
+        "by_difficulty": {
+          "easy": {
+            "n": 25,
+            "recall@1": 0.72,
+            "recall@3": 0.72,
+            "mrr": 0.72,
+            "latency_ms_p50": 1488.7,
+            "latency_ms_p90": 3299.2,
+            "empty_results": 7,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0501
+          },
+          "medium": {
+            "n": 46,
+            "recall@1": 0.1739,
+            "recall@3": 0.1739,
+            "mrr": 0.1739,
+            "latency_ms_p50": 1265.3,
+            "latency_ms_p90": 3907.6,
+            "empty_results": 38,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0921
+          },
+          "hard": {
+            "n": 55,
+            "recall@1": 0.0727,
+            "recall@3": 0.0727,
+            "mrr": 0.0727,
+            "latency_ms_p50": 1516.4,
+            "latency_ms_p90": 32107.1,
+            "empty_results": 51,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.1102
+          }
+        }
+      },
+      "test": {
+        "n": 94,
+        "recall@1": 0.1809,
+        "recall@3": 0.1809,
+        "mrr": 0.1809,
+        "latency_ms_p50": 1558.6,
+        "latency_ms_p90": 3030.5,
+        "empty_results": 75,
+        "vector_failures": 0,
+        "rerank_failures": 0,
+        "cost_usd": 0.1883,
+        "by_difficulty": {
+          "easy": {
+            "n": 19,
+            "recall@1": 0.6316,
+            "recall@3": 0.6316,
+            "mrr": 0.6316,
+            "latency_ms_p50": 1358.4,
+            "latency_ms_p90": 1972.6,
+            "empty_results": 7,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0381
+          },
+          "medium": {
+            "n": 31,
+            "recall@1": 0.129,
+            "recall@3": 0.129,
+            "mrr": 0.129,
+            "latency_ms_p50": 1638.6,
+            "latency_ms_p90": 2615.8,
+            "empty_results": 27,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0621
+          },
+          "hard": {
+            "n": 44,
+            "recall@1": 0.0227,
+            "recall@3": 0.0227,
+            "mrr": 0.0227,
+            "latency_ms_p50": 1641.3,
+            "latency_ms_p90": 3110.1,
+            "empty_results": 41,
+            "vector_failures": 0,
+            "rerank_failures": 0,
+            "cost_usd": 0.0881
+          }
+        }
+      }
+    }
+  },
+  "diagnosis": {
+    "claude-haiku-4-5-20251001": {
+      "bare_llm": {
+        "all": {
+          "n_incidents": 50,
+          "n_runs": 150,
+          "error_runs": 0,
+          "fallback_rate": 0.02,
+          "top1": {
+            "value": 0.96,
+            "ci95": [
+              0.9,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.98,
+            "ci95": [
+              0.94,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.875,
+            "ci95": [
+              0.6875,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.8125,
+          "evidence_cited": 432,
+          "remediation_correct": 0.0067,
+          "remediation_correct_or_partial": 0.7467,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": null,
+          "latency_s_p50": 18.22,
+          "latency_s_p90": 21.96,
+          "cost_usd_per_run": 0.00887,
+          "cost_usd_total": 1.3311,
+          "judge_cost_usd_total": 0.1383,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.875,
+              "ci95": [
+                0.6875,
+                1.0
+              ]
+            }
+          }
+        },
+        "dev": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.04,
+          "top1": {
+            "value": 0.92,
+            "ci95": [
+              0.8,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.96,
+            "ci95": [
+              0.88,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.75,
+            "ci95": [
+              0.375,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.8158,
+          "evidence_cited": 228,
+          "remediation_correct": 0.0133,
+          "remediation_correct_or_partial": 0.7067,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": null,
+          "latency_s_p50": 15.59,
+          "latency_s_p90": 21.23,
+          "cost_usd_per_run": 0.00839,
+          "cost_usd_total": 0.6292,
+          "judge_cost_usd_total": 0.0705,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.75,
+              "ci95": [
+                0.375,
+                1.0
+              ]
+            }
+          }
+        },
+        "test": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.8088,
+          "evidence_cited": 204,
+          "remediation_correct": 0.0,
+          "remediation_correct_or_partial": 0.7867,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": null,
+          "latency_s_p50": 18.9,
+          "latency_s_p90": 22.06,
+          "cost_usd_per_run": 0.00936,
+          "cost_usd_total": 0.7019,
+          "judge_cost_usd_total": 0.0678,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          }
+        }
+      },
+      "full": {
+        "all": {
+          "n_incidents": 50,
+          "n_runs": 150,
+          "error_runs": 0,
+          "fallback_rate": 0.08,
+          "top1": {
+            "value": 0.9133,
+            "ci95": [
+              0.8533,
+              0.96
+            ]
+          },
+          "top3": {
+            "value": 0.92,
+            "ci95": [
+              0.86,
+              0.9667
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.8542,
+            "ci95": [
+              0.7083,
+              0.9583
+            ]
+          },
+          "consistency": 0.82,
+          "evidence_precision": 0.8771,
+          "evidence_cited": 529,
+          "remediation_correct": 0.04,
+          "remediation_correct_or_partial": 0.6533,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.5333,
+          "latency_s_p50": 21.92,
+          "latency_s_p90": 27.82,
+          "cost_usd_per_run": 0.0116,
+          "cost_usd_total": 1.7402,
+          "judge_cost_usd_total": 0.1462,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 0.9111,
+              "ci95": [
+                0.8,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 0.9649,
+              "ci95": [
+                0.9123,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.8542,
+              "ci95": [
+                0.7083,
+                0.9583
+              ]
+            }
+          }
+        },
+        "dev": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.12,
+          "top1": {
+            "value": 0.8667,
+            "ci95": [
+              0.7467,
+              0.9467
+            ]
+          },
+          "top3": {
+            "value": 0.88,
+            "ci95": [
+              0.7733,
+              0.96
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.75,
+            "ci95": [
+              0.5,
+              0.9583
+            ]
+          },
+          "consistency": 0.76,
+          "evidence_precision": 0.8774,
+          "evidence_cited": 261,
+          "remediation_correct": 0.04,
+          "remediation_correct_or_partial": 0.7067,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.4533,
+          "latency_s_p50": 22.2,
+          "latency_s_p90": 28.08,
+          "cost_usd_per_run": 0.01189,
+          "cost_usd_total": 0.8915,
+          "judge_cost_usd_total": 0.0709,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 0.8519,
+              "ci95": [
+                0.6667,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.75,
+              "ci95": [
+                0.5,
+                0.9583
+              ]
+            }
+          }
+        },
+        "test": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.04,
+          "top1": {
+            "value": 0.96,
+            "ci95": [
+              0.92,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.96,
+            "ci95": [
+              0.92,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.9583,
+            "ci95": [
+              0.875,
+              1.0
+            ]
+          },
+          "consistency": 0.88,
+          "evidence_precision": 0.8769,
+          "evidence_cited": 268,
+          "remediation_correct": 0.04,
+          "remediation_correct_or_partial": 0.6,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.6133,
+          "latency_s_p50": 21.17,
+          "latency_s_p90": 26.81,
+          "cost_usd_per_run": 0.01132,
+          "cost_usd_total": 0.8487,
+          "judge_cost_usd_total": 0.0753,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 0.9394,
+              "ci95": [
+                0.8485,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.9583,
+              "ci95": [
+                0.875,
+                1.0
+              ]
+            }
+          }
+        }
+      },
+      "retrieval_only": {
+        "all": {
+          "n_incidents": 50,
+          "n_runs": 150,
+          "error_runs": 0,
+          "fallback_rate": 0.02,
+          "top1": {
+            "value": 0.9667,
+            "ci95": [
+              0.9333,
+              0.9933
+            ]
+          },
+          "top3": {
+            "value": 0.9733,
+            "ci95": [
+              0.94,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.9583,
+            "ci95": [
+              0.8958,
+              1.0
+            ]
+          },
+          "consistency": 0.92,
+          "evidence_precision": 0.8496,
+          "evidence_cited": 512,
+          "remediation_correct": 0.06,
+          "remediation_correct_or_partial": 0.72,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.5333,
+          "latency_s_p50": 21.35,
+          "latency_s_p90": 27.92,
+          "cost_usd_per_run": 0.01142,
+          "cost_usd_total": 1.7126,
+          "judge_cost_usd_total": 0.1498,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 0.9333,
+              "ci95": [
+                0.8222,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.9583,
+              "ci95": [
+                0.8958,
+                1.0
+              ]
+            }
+          }
+        },
+        "dev": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.04,
+          "top1": {
+            "value": 0.9333,
+            "ci95": [
+              0.8667,
+              0.9867
+            ]
+          },
+          "top3": {
+            "value": 0.9467,
+            "ci95": [
+              0.88,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.9167,
+            "ci95": [
+              0.8333,
+              1.0
+            ]
+          },
+          "consistency": 0.84,
+          "evidence_precision": 0.8555,
+          "evidence_cited": 256,
+          "remediation_correct": 0.0933,
+          "remediation_correct_or_partial": 0.8267,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.4533,
+          "latency_s_p50": 22.17,
+          "latency_s_p90": 27.88,
+          "cost_usd_per_run": 0.01149,
+          "cost_usd_total": 0.8618,
+          "judge_cost_usd_total": 0.0735,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 0.8889,
+              "ci95": [
+                0.7407,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.9167,
+              "ci95": [
+                0.8333,
+                1.0
+              ]
+            }
+          }
+        },
+        "test": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.8438,
+          "evidence_cited": 256,
+          "remediation_correct": 0.0267,
+          "remediation_correct_or_partial": 0.6133,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.6133,
+          "latency_s_p50": 21.33,
+          "latency_s_p90": 28.05,
+          "cost_usd_per_run": 0.01134,
+          "cost_usd_total": 0.8508,
+          "judge_cost_usd_total": 0.0763,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          }
+        }
+      }
+    },
+    "claude-haiku-5-5": {
+      "bare_llm": {
+        "all": {
+          "n_incidents": 50,
+          "n_runs": 150,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.9933,
+            "ci95": [
+              0.98,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.9933,
+            "ci95": [
+              0.98,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "consistency": 0.98,
+          "evidence_precision": 0.8735,
+          "evidence_cited": 601,
+          "remediation_correct": 0.0333,
+          "remediation_correct_or_partial": 0.86,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": null,
+          "latency_s_p50": 10.13,
+          "latency_s_p90": 12.12,
+          "cost_usd_per_run": 0.00103,
+          "cost_usd_total": 0.1547,
+          "judge_cost_usd_total": 0.137,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 0.9778,
+              "ci95": [
+                0.9333,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          }
+        },
+        "dev": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.9867,
+            "ci95": [
+              0.96,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.9867,
+            "ci95": [
+              0.96,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "consistency": 0.96,
+          "evidence_precision": 0.8851,
+          "evidence_cited": 296,
+          "remediation_correct": 0.0267,
+          "remediation_correct_or_partial": 0.8667,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": null,
+          "latency_s_p50": 10.14,
+          "latency_s_p90": 12.07,
+          "cost_usd_per_run": 0.00102,
+          "cost_usd_total": 0.0765,
+          "judge_cost_usd_total": 0.0695,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 0.963,
+              "ci95": [
+                0.8889,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          }
+        },
+        "test": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.8623,
+          "evidence_cited": 305,
+          "remediation_correct": 0.04,
+          "remediation_correct_or_partial": 0.8533,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": null,
+          "latency_s_p50": 10.12,
+          "latency_s_p90": 12.49,
+          "cost_usd_per_run": 0.00104,
+          "cost_usd_total": 0.0782,
+          "judge_cost_usd_total": 0.0675,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          }
+        }
+      },
+      "full": {
+        "all": {
+          "n_incidents": 50,
+          "n_runs": 150,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.9933,
+            "ci95": [
+              0.98,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.9933,
+            "ci95": [
+              0.98,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.9792,
+            "ci95": [
+              0.9375,
+              1.0
+            ]
+          },
+          "consistency": 0.98,
+          "evidence_precision": 0.8571,
+          "evidence_cited": 602,
+          "remediation_correct": 0.0533,
+          "remediation_correct_or_partial": 0.8267,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.5133,
+          "latency_s_p50": 13.45,
+          "latency_s_p90": 16.31,
+          "cost_usd_per_run": 0.0034,
+          "cost_usd_total": 0.5096,
+          "judge_cost_usd_total": 0.1394,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.9792,
+              "ci95": [
+                0.9375,
+                1.0
+              ]
+            }
+          }
+        },
+        "dev": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.9867,
+            "ci95": [
+              0.96,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.9867,
+            "ci95": [
+              0.96,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.9583,
+            "ci95": [
+              0.875,
+              1.0
+            ]
+          },
+          "consistency": 0.96,
+          "evidence_precision": 0.8523,
+          "evidence_cited": 298,
+          "remediation_correct": 0.0667,
+          "remediation_correct_or_partial": 0.8267,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.44,
+          "latency_s_p50": 13.45,
+          "latency_s_p90": 16.62,
+          "cost_usd_per_run": 0.00337,
+          "cost_usd_total": 0.2527,
+          "judge_cost_usd_total": 0.0708,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.9583,
+              "ci95": [
+                0.875,
+                1.0
+              ]
+            }
+          }
+        },
+        "test": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.8618,
+          "evidence_cited": 304,
+          "remediation_correct": 0.04,
+          "remediation_correct_or_partial": 0.8267,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.5867,
+          "latency_s_p50": 13.6,
+          "latency_s_p90": 16.31,
+          "cost_usd_per_run": 0.00342,
+          "cost_usd_total": 0.2569,
+          "judge_cost_usd_total": 0.0687,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            }
+          }
+        }
+      },
+      "retrieval_only": {
+        "all": {
+          "n_incidents": 50,
+          "n_runs": 150,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.9667,
+            "ci95": [
+              0.9133,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.98,
+            "ci95": [
+              0.94,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.8958,
+            "ci95": [
+              0.75,
+              1.0
+            ]
+          },
+          "consistency": 0.98,
+          "evidence_precision": 0.85,
+          "evidence_cited": 600,
+          "remediation_correct": 0.0667,
+          "remediation_correct_or_partial": 0.7933,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.4933,
+          "latency_s_p50": 13.3,
+          "latency_s_p90": 15.99,
+          "cost_usd_per_run": 0.00341,
+          "cost_usd_total": 0.5111,
+          "judge_cost_usd_total": 0.1409,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.8958,
+              "ci95": [
+                0.75,
+                1.0
+              ]
+            }
+          }
+        },
+        "dev": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.96,
+            "ci95": [
+              0.88,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 0.96,
+            "ci95": [
+              0.88,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.875,
+            "ci95": [
+              0.625,
+              1.0
+            ]
+          },
+          "consistency": 1.0,
+          "evidence_precision": 0.835,
+          "evidence_cited": 297,
+          "remediation_correct": 0.0933,
+          "remediation_correct_or_partial": 0.8,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.44,
+          "latency_s_p50": 13.3,
+          "latency_s_p90": 15.63,
+          "cost_usd_per_run": 0.00339,
+          "cost_usd_total": 0.2543,
+          "judge_cost_usd_total": 0.0696,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.875,
+              "ci95": [
+                0.625,
+                1.0
+              ]
+            }
+          }
+        },
+        "test": {
+          "n_incidents": 25,
+          "n_runs": 75,
+          "error_runs": 0,
+          "fallback_rate": 0.0,
+          "top1": {
+            "value": 0.9733,
+            "ci95": [
+              0.92,
+              1.0
+            ]
+          },
+          "top3": {
+            "value": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "top1_requires_graph": {
+            "value": 0.9167,
+            "ci95": [
+              0.75,
+              1.0
+            ]
+          },
+          "consistency": 0.96,
+          "evidence_precision": 0.8647,
+          "evidence_cited": 303,
+          "remediation_correct": 0.04,
+          "remediation_correct_or_partial": 0.7867,
+          "remediation_judge_failures": 0,
+          "relevant_runbook_retrieved": 0.5467,
+          "latency_s_p50": 13.37,
+          "latency_s_p90": 16.75,
+          "cost_usd_per_run": 0.00342,
+          "cost_usd_total": 0.2568,
+          "judge_cost_usd_total": 0.0713,
+          "unpriced_models": [],
+          "top1_by_tier": {
+            "1": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "2": {
+              "value": 1.0,
+              "ci95": [
+                1.0,
+                1.0
+              ]
+            },
+            "3": {
+              "value": 0.9167,
+              "ci95": [
+                0.75,
+                1.0
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
