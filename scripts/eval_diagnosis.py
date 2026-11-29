@@ -21,11 +21,13 @@ Usage:
     uv run python scripts/eval_diagnosis.py --runs 3
     uv run python scripts/eval_diagnosis.py --model claude-haiku-5-5 --runs 3
     uv run python scripts/eval_diagnosis.py --limit 3 --runs 1 --out data/eval/phase2/results/pilot.jsonl
+    uv run python scripts/eval_diagnosis.py --incidents-file data/eval/remediation/cases.jsonl --configs full
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -49,8 +51,8 @@ from rootcause.evaluation.pricing import (
     usage_cost,
 )
 from rootcause.evaluation.remediation_judge import judge_remediation
-from rootcause.evaluation.runinfo import run_metadata
-from rootcause.evaluation.scoring import evidence_precision, judge_root_causes
+from rootcause.evaluation.runinfo import REPO_ROOT, run_metadata
+from rootcause.evaluation.scoring import api_failure, evidence_precision, judge_root_causes
 from rootcause.rag.retriever import get_retriever
 
 DEFAULT_OUT = RESULTS_DIR / "diagnosis_raw.jsonl"
@@ -113,6 +115,13 @@ def execute(incident: dict, config: str, run: int, model: str, vectors_on: bool)
     judge_usage = {m: {"input_tokens": u.get("input_tokens", 0), "output_tokens": u.get("output_tokens", 0)}
                    for m, u in judge_cb.usage_metadata.items()}
 
+    # An API outage (connection drop, usage limit, rate limit) makes every node
+    # fall back, which would otherwise be saved as an "ok" run that a resume
+    # skips. Mark it as an error instead: it is rerun, and 5 in a row stop the run.
+    outage = api_failure(result["step_errors"], (remediation or {}).get("error"))
+    if outage:
+        return {**base, "status": "error", "error": f"API failure: {outage}"}
+
     llm_usage = _merge_usage(result["usage"])
     llm_cost, unpriced = usage_cost(llm_usage)
     cohere_cost = 0.0
@@ -167,6 +176,8 @@ def main() -> int:
     parser.add_argument("--split", choices=["all", "dev", "test"], default="all")
     parser.add_argument("--limit", type=int, default=0, help="only the first N incidents (pilots)")
     parser.add_argument("--incidents", default="", help="comma-separated incident ids")
+    parser.add_argument("--incidents-file", type=Path, default=DIAGNOSIS_INCIDENTS_PATH,
+                        help="incidents to run (default: the Phase 2 diagnosis benchmark)")
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--allow-bm25-only", action="store_true", help="run even if vector search is down")
@@ -174,11 +185,15 @@ def main() -> int:
                         help="run with a Phase 3 retrieval experiment's settings (default: production)")
     parser.add_argument("--cohere-rpm", type=int, default=cohere_limit.TRIAL_LIMIT_PER_MINUTE - 4,
                         help="Cohere calls per minute (default fits a Trial key)")
+    parser.add_argument("--remediation-model", default=None,
+                        help="remediation step's model (default: MODEL_REMEDIATION, else MODEL_AGENTS)")
     args = parser.parse_args()
 
     cohere_limit.install(calls_per_minute=args.cohere_rpm)  # never let a 429 degrade results
     if args.model:
         os.environ["MODEL_RCA"] = args.model
+    if args.remediation_model:
+        os.environ["MODEL_REMEDIATION"] = args.remediation_model
     get_settings.cache_clear()
     settings = get_settings()
     model = settings.model_rca
@@ -207,7 +222,7 @@ def main() -> int:
         print("ERROR: vector search is off (QDRANT_URL / COHERE_API_KEY). Pass --allow-bm25-only to run anyway.")
         return 1
 
-    incidents = load_jsonl(DIAGNOSIS_INCIDENTS_PATH)
+    incidents = load_jsonl(args.incidents_file)
     if args.split != "all":
         incidents = [i for i in incidents if i["split"] == args.split]
     if args.incidents:
@@ -228,6 +243,10 @@ def main() -> int:
         kind="diagnosis", model=model, configs=configs, runs=args.runs, split=args.split,
         n_incidents=len(incidents), vectors_on=vectors_on, already_done=len(done), to_run=len(tasks),
         retrieval_experiment=args.retrieval_experiment, retriever_settings=retriever_settings(retriever),
+        incidents_file=args.incidents_file.resolve().relative_to(REPO_ROOT).as_posix(),
+        remediation_model=settings.model_remediation or settings.model_agents,
+        # Proves which version of the incidents ran (line endings normalized).
+        incidents_sha256=hashlib.sha256(args.incidents_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
     )
     _append(args.out, {"_meta": meta})
     print(f"Model {model} | {len(incidents)} incidents x {configs} x {args.runs} runs | "

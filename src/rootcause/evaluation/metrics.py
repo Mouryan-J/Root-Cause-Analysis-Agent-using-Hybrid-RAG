@@ -54,3 +54,21 @@ def bootstrap_ci(
     lo = means[int(alpha / 2 * n_boot)]
     hi = means[min(n_boot - 1, int((1 - alpha / 2) * n_boot))]
     return lo, hi
+
+
+def paired_sign_flip_p(diffs: Sequence[float], n_perm: int = 10_000, seed: int = 0) -> float | None:
+    """Two-sided randomization test that a mean paired difference is zero.
+
+    Pass one difference per independent unit (per incident: the "after" mean
+    over its runs minus the "before" mean). Each permutation flips the sign of
+    every difference with probability 1/2; the p-value counts permutations whose
+    |sum| is at least the observed one, with the observed labelling included.
+    """
+    if not diffs:
+        return None
+    observed = abs(sum(diffs)) - 1e-12
+    rng = random.Random(seed)
+    hits = sum(
+        abs(sum(d if rng.random() < 0.5 else -d for d in diffs)) >= observed for _ in range(n_perm)
+    )
+    return (hits + 1) / (n_perm + 1)

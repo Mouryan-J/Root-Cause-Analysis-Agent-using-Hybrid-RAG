@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # Model routing
     model_triage: str = Field(default="gpt-4o-mini")
     model_agents: str = Field(default="gpt-4o-mini")
+    # The remediation step's model; empty means MODEL_AGENTS. Lets the
+    # remediation model change without moving triage (docs/evaluation-remediation.md).
+    model_remediation: str = Field(default="")
     # Claude Haiku 5.5 replaced Haiku 4.5 after the Phase 2 comparison
     # (docs/evaluation-phase2.md): as good or better at 30% of the cost.
     model_rca: str = Field(default="claude-haiku-5-5")

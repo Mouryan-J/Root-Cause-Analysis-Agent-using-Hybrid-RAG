@@ -116,7 +116,7 @@ def test_remediation_prompt_and_fallback_include_runbook_steps(monkeypatch):
     monkeypatch.setattr(
         remediation_module,
         "get_settings",
-        lambda: types.SimpleNamespace(openai_api_key="fake", model_agents="fake-model"),
+        lambda: types.SimpleNamespace(openai_api_key="fake", model_agents="fake-model", model_remediation=""),
     )
     remediation_module.remediation_node({"retrieved_docs": docs, "root_causes": []})
     assert _remediation_section(doc.content) in captured["prompt"]

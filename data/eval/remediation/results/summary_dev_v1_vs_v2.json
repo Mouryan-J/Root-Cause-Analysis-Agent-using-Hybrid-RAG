@@ -1,0 +1,196 @@
+{
+  "before_file": "data/eval/remediation/results/diagnosis_after_v1_dev.jsonl",
+  "after_file": "data/eval/remediation/results/diagnosis_after_v2_dev.jsonl",
+  "config": "full",
+  "split": "dev",
+  "before_meta": [
+    {
+      "timestamp": "2026-11-29T08:54:59+00:00",
+      "git_commit": "3718c337edaa53547e4964a7bbba946d003a73a5",
+      "git_dirty": true,
+      "code_fingerprint": "d476cd82c41c625ff6f9ac038e817d7706c933fa94d9d4b73347567c788b823a",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "dev",
+      "n_incidents": 25,
+      "vectors_on": true,
+      "already_done": 0,
+      "to_run": 75,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/phase2/diagnosis_incidents.jsonl"
+    }
+  ],
+  "after_meta": [
+    {
+      "timestamp": "2026-11-29T09:10:44+00:00",
+      "git_commit": "3718c337edaa53547e4964a7bbba946d003a73a5",
+      "git_dirty": true,
+      "code_fingerprint": "3b4878e6a7be60e7961e8e3adebfe6f96f4521c1e5f3d78fe63c751ec1d7fbce",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "dev",
+      "n_incidents": 25,
+      "vectors_on": true,
+      "already_done": 0,
+      "to_run": 75,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/phase2/diagnosis_incidents.jsonl"
+    }
+  ],
+  "comparison": {
+    "n_runs": {
+      "before": 75,
+      "after": 75
+    },
+    "error_runs": {
+      "before": 0,
+      "after": 0
+    },
+    "evidence_precision": {
+      "before": 0.8251,
+      "after": 0.8647
+    },
+    "metrics": {
+      "top1": {
+        "before": 1.0,
+        "after": 0.9867,
+        "n_paired_incidents": 25,
+        "diff": -0.0133,
+        "diff_ci95": [
+          -0.04,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 1
+      },
+      "top3": {
+        "before": 1.0,
+        "after": 0.9867,
+        "n_paired_incidents": 25,
+        "diff": -0.0133,
+        "diff_ci95": [
+          -0.04,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 1
+      },
+      "remediation_correct": {
+        "before": 0.2,
+        "after": 0.2267,
+        "n_paired_incidents": 25,
+        "diff": 0.0267,
+        "diff_ci95": [
+          -0.08,
+          0.1467
+        ],
+        "p_sign_flip": 0.8196,
+        "incidents_up": 6,
+        "incidents_down": 5
+      },
+      "remediation_correct_or_partial": {
+        "before": 1.0,
+        "after": 0.96,
+        "n_paired_incidents": 25,
+        "diff": -0.04,
+        "diff_ci95": [
+          -0.1067,
+          0.0
+        ],
+        "p_sign_flip": 0.5003,
+        "incidents_up": 0,
+        "incidents_down": 2
+      },
+      "key_actions_covered": {
+        "before": 0.6556,
+        "after": 0.6689,
+        "n_paired_incidents": 25,
+        "diff": 0.0133,
+        "diff_ci95": [
+          -0.0444,
+          0.0756
+        ],
+        "p_sign_flip": 0.7834,
+        "incidents_up": 7,
+        "incidents_down": 9
+      },
+      "runs_with_wrong_action": {
+        "before": 0.3333,
+        "after": 0.2533,
+        "n_paired_incidents": 25,
+        "diff": -0.08,
+        "diff_ci95": [
+          -0.2267,
+          0.04
+        ],
+        "p_sign_flip": 0.3732,
+        "incidents_up": 5,
+        "incidents_down": 6
+      },
+      "runs_with_wrong_rollback": {
+        "before": 0.16,
+        "after": 0.0267,
+        "n_paired_incidents": 25,
+        "diff": -0.1333,
+        "diff_ci95": [
+          -0.2667,
+          -0.0267
+        ],
+        "p_sign_flip": 0.0771,
+        "incidents_up": 1,
+        "incidents_down": 6
+      },
+      "runs_rolling_back_to_unknown_version": {
+        "before": 0.4133,
+        "after": 0.0133,
+        "n_paired_incidents": 25,
+        "diff": -0.4,
+        "diff_ci95": [
+          -0.5733,
+          -0.2133
+        ],
+        "p_sign_flip": 0.0008,
+        "incidents_up": 0,
+        "incidents_down": 12
+      }
+    }
+  }
+}

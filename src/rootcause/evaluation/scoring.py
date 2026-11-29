@@ -1,6 +1,7 @@
 """Score one diagnosis run: judged accuracy and evidence precision."""
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 from rootcause.agents.rca import _evidence_grounded, _grounding_sources
@@ -48,3 +49,50 @@ def judge_root_causes(incident: dict, root_causes: list[dict], judge: JudgeFn) -
         "top3_correct": any(j["matched_id"] == correct_id for j in judged),
         "correct_cause_id": correct_id,
     }
+
+
+def plan_checks(checks: dict, steps: list[str], summary: str = "") -> dict[str, bool]:
+    """Deterministic text checks on one remediation plan; True means it passed.
+
+    ``checks`` maps check names to regexes in four groups: "first_step" (must
+    match the first step), "required" (must match some step), "forbidden" (must
+    match no step) and "summary_forbidden" (must not match the summary). Used
+    for regression cases whose failure is a specific string, such as a runbook
+    example name copied into a command.
+    """
+    first = steps[0] if steps else ""
+    results: dict[str, bool] = {}
+    for name, pattern in (checks.get("first_step") or {}).items():
+        results[f"first step {name}"] = bool(re.search(pattern, first))
+    for name, pattern in (checks.get("required") or {}).items():
+        results[f"has {name}"] = any(re.search(pattern, s) for s in steps)
+    for name, pattern in (checks.get("forbidden") or {}).items():
+        results[f"no {name}"] = not any(re.search(pattern, s) for s in steps)
+    for name, pattern in (checks.get("summary_forbidden") or {}).items():
+        results[f"summary: no {name}"] = not re.search(pattern, summary or "")
+    return results
+
+
+# Errors raised by the API clients (HTTP status errors, dropped connections,
+# timeouts), as opposed to the model's own output failing to parse, which is
+# real system behaviour and stays a scored result.
+_API_FAILURE = re.compile(
+    r"Error code: \d{3}|Connection error|APIConnectionError|APITimeoutError|Request timed out|"
+    r"RateLimitError|usage limits|overloaded",
+    re.IGNORECASE,
+)
+
+
+def api_failure(step_errors: dict[str, str] | None, judge_error: str | None = None) -> str | None:
+    """Which step an API failure hit ("rca: Connection error."), or None.
+
+    ``step_errors`` maps pipeline steps to the error each caught (the run's
+    ``step_errors``); ``judge_error`` is the remediation judge's error, if any.
+    """
+    errors = dict(step_errors or {})
+    if judge_error:
+        errors["remediation_judge"] = judge_error
+    for step, message in errors.items():
+        if _API_FAILURE.search(str(message)):
+            return f"{step}: {str(message)[:200]}"
+    return None

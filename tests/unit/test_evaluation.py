@@ -12,6 +12,7 @@ from rootcause.evaluation.datasets import (
 from rootcause.evaluation.metrics import (
     apply_floor,
     bootstrap_ci,
+    paired_sign_flip_p,
     percentile,
     recall_at_k,
     reciprocal_rank,
@@ -19,7 +20,12 @@ from rootcause.evaluation.metrics import (
 from rootcause.evaluation.pipeline import EMPTY_GRAPH, run_config, steps_for
 from rootcause.evaluation.pricing import price_for, usage_cost
 from rootcause.evaluation.remediation_judge import _fit, format_judge_input, remediation_verdict
-from rootcause.evaluation.scoring import evidence_precision, judge_root_causes
+from rootcause.evaluation.scoring import (
+    api_failure,
+    evidence_precision,
+    judge_root_causes,
+    plan_checks,
+)
 
 # ── metrics ──────────────────────────────────────────────────────────────────
 
@@ -56,6 +62,7 @@ def test_price_for_matches_dated_model_ids():
     assert price_for("claude-haiku-4-5-20251001") == (1.00, 5.00)
     assert price_for("claude-haiku-5-5") == (0.10, 0.50)
     assert price_for("gpt-4o-mini-2024-07-18") == (0.15, 0.60)
+    assert price_for("gpt-4o-2024-08-06") == (2.50, 10.00)  # not mistaken for gpt-4o-mini
     assert price_for("some-new-model") is None
 
 
@@ -361,3 +368,73 @@ def test_apply_experiment_reproduces_phase2_settings_on_todays_retriever():
     apply_experiment(retriever, "phase2_production")
     assert retriever_settings(retriever) == EXPERIMENTS["phase2_production"]
     assert retriever.runbook_quota is None and retriever.cutoff == "fixed"
+
+
+# ── remediation comparison helpers ───────────────────────────────────────────
+
+
+def test_paired_sign_flip_p_separates_a_consistent_gain_from_no_change():
+    assert paired_sign_flip_p([]) is None
+    assert paired_sign_flip_p([0.0] * 25) == 1.0
+    assert paired_sign_flip_p([1.0] * 25) < 0.001
+    # Equal gains and losses: no evidence of a difference.
+    assert paired_sign_flip_p([1.0, -1.0] * 10) > 0.5
+    assert paired_sign_flip_p([0.3, 0.1, -0.2, 0.4], seed=1) == paired_sign_flip_p([0.3, 0.1, -0.2, 0.4], seed=1)
+
+
+def test_plan_checks_reports_each_check():
+    checks = {
+        "first_step": {"is a rollback": r"(?i)roll ?back"},
+        "required": {"idempotent email": r"(?i)idempot"},
+        "forbidden": {"runbook example name": r"rootcause-consumer"},
+        "summary_forbidden": {"scaling": r"(?i)scale up"},
+    }
+    good = plan_checks(checks, ["Roll back to v2.13.4.", "Make the email idempotent."], "Roll back first.")
+    assert good == {
+        "first step is a rollback": True,
+        "has idempotent email": True,
+        "no runbook example name": True,
+        "summary: no scaling": True,
+    }
+    bad = plan_checks(checks, ["kubectl scale deployment/rootcause-consumer --replicas=6", "Roll back."], "Scale up the consumers.")
+    assert bad == {
+        "first step is a rollback": False,
+        "has idempotent email": False,
+        "no runbook example name": False,
+        "summary: no scaling": False,
+    }
+    assert plan_checks(checks, [])["first step is a rollback"] is False
+
+
+def test_regression_cases_are_valid_incidents_with_checks():
+    from rootcause.evaluation.datasets import load_jsonl
+    from rootcause.rag.loader import DATA_DIR, load_corpus
+
+    doc_ids = {d.doc_id for d in load_corpus()}
+    cases = load_jsonl(DATA_DIR / "eval" / "remediation" / "cases.jsonl")
+    assert cases
+    for case in cases:
+        # Not in the seeded graph, so validate without graph edges.
+        assert validate_incident({**case, "requires_graph": False}, doc_ids, {}) == []
+        assert case["split"] == "case"
+        assert plan_checks(case["remediation_checks"], ["x"], "")  # every regex compiles
+
+
+@pytest.mark.parametrize("step_errors, judge_error, failed_step", [
+    ({"rca": "Connection error.", "remediation": "Connection error."}, "Connection error.", "rca"),
+    ({}, "Error code: 400 - {'error': {'message': 'You have reached your specified API usage limits.'}}",
+     "remediation_judge"),
+    ({"triage": "Error code: 429 - rate_limit_error"}, None, "triage"),
+    ({"rca": "Error code: 529 - overloaded_error"}, None, "rca"),
+])
+def test_api_failure_flags_outages(step_errors, judge_error, failed_step):
+    assert api_failure(step_errors, judge_error).startswith(f"{failed_step}: ")
+
+
+def test_api_failure_ignores_model_output_errors():
+    """A malformed structured output from the model is the system's own failure:
+    it stays a scored run, not an infrastructure error."""
+    parse_error = "1 validation error for RCAOutput\n  Value error, Unterminated string starting at: line 1"
+    assert api_failure({"rca": parse_error}) is None
+    assert api_failure({}, None) is None
+    assert api_failure(None) is None
