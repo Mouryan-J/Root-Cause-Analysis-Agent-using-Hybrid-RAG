@@ -31,6 +31,34 @@ A multi-agent AI system that investigates production incidents and produces rank
 
 ---
 
+## Before and after the rebuild
+
+The project was rebuilt phase by phase in November 2026. "Before" is the original system measured on the rebuilt benchmark (the Phase 2 baseline, Claude Haiku 4.5); "after" is what runs now. Every quality number is on the held-out test split and comes from a committed raw result file (see [Evaluation](#evaluation)).
+
+| Quality (held-out test split) | Before | After |
+|---|---|---|
+| Retrieval Recall@1, 94 queries | 18.1% (75 queries returned nothing) | **85.1%** (Recall@3 96.8%) |
+| Right runbook reached the RCA model | 61.3% of runs | **89.3%** |
+| True root cause ranked first (Top-1) | 96.0% | **100.0%** (a bare LLM call also scores 100%) |
+| Remediation correct or partial | 60.0% | **88.0%** |
+| Remediation key actions covered | 0.404 (Phase 2 pipeline on Haiku 5.5) | **0.549** |
+| Wrong rollbacks, 16-incident rollback set | 27.1% (remediation v2) | **12.5%** (v3, current) |
+| Median time / cost per analysis | 21.2 s / $0.0113 | **15.7 s / $0.0039** |
+
+Diagnosis rows are 25 incidents x 3 runs. The after column is the last version run on the test split (remediation v2); the current v3 was checked once on a separate 16-incident set because the test split had already been used. The original README reported 96% Recall@1 on 50 queries that reused each runbook's own wording; on realistic queries the same retriever scored 18.1%.
+
+| How it runs | Before | After |
+|---|---|---|
+| Hosting | Render (API, free tier that sleeps) and Vercel (frontend) | One AWS EC2 server behind CloudFront HTTPS, defined in Terraform; rebuilt from scratch with the database restored row for row |
+| Running an analysis | FastAPI background task inside the API process, lost on a restart | Postgres job queue and a separate worker; a job survives a worker restart, with live progress per step |
+| Data services | Postgres, Redis, Qdrant, Neo4j | Postgres with pgvector (same rankings as Qdrant on 126 of 126 dev queries), Neo4j optional |
+| Deploys and secrets | Platform auto-deploy; keys in the platform's dashboard | GitHub Actions with short-lived OIDC credentials, no stored AWS keys; secrets encrypted in Parameter Store |
+| Exposure | API open to the internet | Only CloudFront reaches the server; no SSH or admin port; daily visitor limits; owner key |
+| Backups | none | `pg_dump` to S3, kept 30 days; restore tested |
+| Running cost | $0 (free tiers) | About $21 a month on AWS plus about $0.004 per analysis |
+
+---
+
 ## Evaluation
 
 All numbers are on the **held-out test split**, which was used once per phase, after every decision had been made on the dev split. Each one comes from a committed raw file: Phase 2 baseline in [`data/eval/phase2/results/`](data/eval/phase2/results/) ([`REPORT.md`](data/eval/phase2/results/REPORT.md)), Phase 3 in [`data/eval/phase3/results/`](data/eval/phase3/results/), the remediation change in [`data/eval/remediation/results/`](data/eval/remediation/results/). Method and every experiment: [`docs/evaluation-phase2.md`](docs/evaluation-phase2.md), [`docs/evaluation-phase3.md`](docs/evaluation-phase3.md), [`docs/evaluation-remediation.md`](docs/evaluation-remediation.md).
@@ -53,13 +81,14 @@ Production went from returning nothing for 75 of the 94 queries to always return
 | Phase 2, Claude Haiku 5.5 | 100.0% | 58.7% | 82.7% | 45.3% | 86.2% | 13.6 s | $0.0034 |
 | Phase 3, Claude Haiku 5.5 | 100.0% | 85.3% | 77.3% | 49.3% | 85.1% | 15.5 s | $0.0038 |
 | **Remediation v2, Claude Haiku 5.5** | **100.0%** | **89.3%** | **88.0%** | 42.7% | 84.5% | 15.7 s | $0.0039 |
-| Bare LLM, no retrieval (Haiku 5.5) | 100.0% | n/a | 85.3% | 18.7% | 86.2% | 10.1 s | $0.0010 |
+| Bare LLM, no retrieval (Haiku 5.5, original remediation step) | 100.0% | n/a | 85.3% | 18.7% | 86.2% | 10.1 s | $0.0010 |
 
 What this shows:
 
 - **Retrieval is fixed; diagnosis quality did not change significantly.** The right runbook now reaches the model in 85% of runs (+26.7 points, p = 0.007), but no remediation metric separates from Phase 2 on 25 incidents (correct-or-partial -5.3 points, 95% CI -14.7 to +2.7).
 - **Top-1 is at its ceiling.** A bare LLM call also names the true cause in every test run, so Top-1 cannot show what retrieval or the graph add.
 - **Remediation now fits the incident, but is still the weakest step.** Retrieved runbooks used to push the remediation step toward their generic steps (runs with a wrong action: 18.7% with no documents, 45-49% with them). The remediation step now sees the incident's description, metrics and cited evidence, treats runbook commands as examples to adapt, and acts only on confirmed causes. Plans cover 0.55 of the answer key's key actions instead of 0.38 (+0.17, p = 0.007, held-out test); wrong actions are not significantly lower (42.7%), because wrong rollbacks rose from 8.0% to 22.7% of runs, mostly of a deploy that only a secondary cause (0.50-0.60 confidence) blamed. The current version (v3) lets only the primary cause call for a rollback. The test split was already used, so v3 was checked on a new 16-incident held-out set built for this: wrong rollbacks fell from 27.1% to 12.5% of runs (from 45.8% to 20.8% where the deploy is a distractor), while the correct rollback stayed in every run where the deploy is the cause (100%, v2 91.7%); a small set, so consistent but not significant (p = 0.13). Details: [`docs/evaluation-remediation.md`](docs/evaluation-remediation.md).
+- **Full system vs a bare LLM with the same remediation step.** The bare-LLM row above used the original remediation step, so the bare LLM was rerun with v3 on the same incidents as the full system's v3 runs. On dev (25 x 3) the full system's plans are better: correct or partial 96.0% vs 85.3% (+10.7 points, p = 0.008) and key actions 0.651 vs 0.560 (p = 0.033), with no more wrong actions (21.3% vs 24.0%). v3 was designed on dev, so on the 16-incident rollback set, which was not used for tuning: key actions 0.568 vs 0.488, in the same direction but not significant (clear where the deploy is the cause: 0.656 vs 0.500, p = 0.031), and where the deploy is a distractor the bare LLM includes the real fix more often (83% vs 54% of runs). The bare LLM is about 40% faster at a third of the cost. Details: [`docs/evaluation-remediation.md`](docs/evaluation-remediation.md#full-system-vs-bare-llm-same-remediation-step-v3).
 - **Haiku 5.5 replaced Haiku 4.5** as the RCA model: as good or better at 30% of the cost (`MODEL_RCA` overrides it).
 
 The judges are LLMs on a different provider from the model they grade. A 20% sample of their decisions is being hand-checked; agreement will be published with it. Earlier, smaller benchmarks are kept as history in [`docs/evaluation.md`](docs/evaluation.md).

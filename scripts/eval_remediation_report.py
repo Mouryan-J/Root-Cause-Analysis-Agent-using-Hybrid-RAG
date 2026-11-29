@@ -254,6 +254,8 @@ def main() -> int:
     parser.add_argument("--before", type=Path, required=True)
     parser.add_argument("--after", type=Path, required=True)
     parser.add_argument("--config", default="full")
+    parser.add_argument("--after-config", default=None,
+                        help="config of the --after rows when it differs, e.g. full vs bare_llm (default: --config)")
     parser.add_argument("--split", choices=["all", "dev", "test", "case", "heldout"], default="dev")
     parser.add_argument("--kind", choices=["deploy_is_cause", "deploy_is_distractor"],
                         help="rollback held-out set only: incidents of this kind")
@@ -261,16 +263,18 @@ def main() -> int:
     parser.add_argument("--json", type=Path, help="also write the summary here")
     args = parser.parse_args()
 
+    after_config = args.after_config or args.config
     before = _rows(args.before, args.config, "case" if args.cases else args.split, args.kind)
-    after = _rows(args.after, args.config, "case" if args.cases else args.split, args.kind)
+    after = _rows(args.after, after_config, "case" if args.cases else args.split, args.kind)
     if not before or not after:
-        print(f"ERROR: no {args.config} rows for split {args.split!r} in one of the files")
+        print(f"ERROR: no {args.config}/{after_config} rows for split {args.split!r} in one of the files")
         return 1
 
     summary: dict = {
         "before_file": args.before.as_posix(),
         "after_file": args.after.as_posix(),
         "config": args.config,
+        "after_config": after_config,
         "split": "case" if args.cases else args.split,
         "kind": args.kind,
         "before_meta": _meta(args.before),

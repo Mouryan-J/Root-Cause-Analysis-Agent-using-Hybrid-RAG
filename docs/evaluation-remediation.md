@@ -349,6 +349,66 @@ key actions where the deploy is the cause, netting to no change, at 3-4x the
 cost. Not adopted. The setting stays, off by default, so a model can be
 compared again without code changes.
 
+## Full system vs bare LLM, same remediation step (v3)
+
+The README's bare-LLM row is the Phase 2 run, which used the original
+remediation step, so it could not say whether retrieval and the graph help the
+current step. This reran the `bare_llm` config (RCA and remediation only: no
+triage, retrieval or graph) with the v3 step on the same incidents as the v3
+full-system runs, and compared the two.
+
+- **Runs.** `diagnosis_bare_v3_dev.jsonl` (25 dev incidents x 3) and
+  `heldout_bare_v3.jsonl` (the 16-incident rollback set x 3), run once each on
+  2026-11-29 at commit `c25222f` (clean `src/` and `scripts/`). From the v3
+  runs to `c25222f`, `remediation.py` changed only in how its model is chosen
+  (still gpt-4o-mini; both files record it), the RCA, graph and judge code is
+  identical, and `eval_diagnosis.py` only gained API-outage handling. RCA:
+  Claude Haiku 5.5. No errors; one fallback run in each file, kept as in the
+  other runs. About $0.27 including judges.
+- **Comparison.** `scripts/eval_remediation_report.py --after-config bare_llm`
+  (the option was added for this; it pairs the full rows of one file with the
+  bare rows of the other). Below, the difference is full minus bare.
+
+| Full v3 vs bare LLM v3 | Full | Bare LLM | Full - bare [95% CI], p |
+|---|---|---|---|
+| **Dev** (25 x 3; `summary_dev_v3_full_vs_bare.json`): correct or partial | 96.0% | 85.3% | +10.7 pts [+5.3, +17.3], p = 0.008 |
+| Dev: key actions covered | 0.651 | 0.560 | +0.091 [+0.016, +0.162], p = 0.033 |
+| Dev: remediation correct | 24.0% | 16.0% | +8.0 pts [-4.0, +20.0], p = 0.31 |
+| Dev: runs with a wrong action | 21.3% | 24.0% | -2.7 pts [-13.3, +6.7], p = 0.82 |
+| Dev: Top-1 | 100.0% | 98.7% | |
+| Dev: evidence precision (micro-averaged) | 80.3% | 87.8% | |
+| **Rollback set** (16 x 3; `summary_heldout_v3_full_vs_bare.json`): key actions covered | 0.568 | 0.488 | +0.080 [-0.017, +0.174], p = 0.13 |
+| Rollback set: remediation correct | 14.6% | 4.2% | +10.4 pts [-4.2, +25.0], p = 0.31 |
+| Rollback set: correct or partial | 93.8% | 93.8% | 0 |
+| Rollback set: runs with a wrong action | 25.0% | 22.9% | +2.1 pts [-14.6, +18.8], p = 1.0 |
+| Rollback set: runs with a wrong rollback | 12.5% | 8.3% | +4.2 pts [-6.2, +16.7], p = 0.75 |
+| Rollback set: first key action covered | 77.1% | 91.7% | -14.6 pts [-29.2, -4.2], p = 0.063 |
+| Deploy is the cause (8): key actions covered | 0.656 | 0.500 | +0.156 [+0.056, +0.281], p = 0.031 |
+| Deploy is the cause: remediation correct | 25.0% | 0.0% | +25.0 pts [+8.3, +45.8], p = 0.13 |
+| Deploy is a distractor (8): first key action covered | 54.2% | 83.3% | -29.2 pts [-54.2, -12.5], p = 0.062 |
+| Deploy is a distractor: key actions covered | 0.479 | 0.476 | 0 |
+| Rollback set: Top-1 | 97.9% | 97.9% | |
+| p50 latency / cost per run (dev) | 16.2 s / $0.0039 | 9.4 s / $0.0012 | |
+
+- **With the same remediation step, the full system's plans are better on
+  dev:** more plans correct or partial (+10.7 points, p = 0.008) and more of
+  the key actions (+0.091, p = 0.033), without more wrong actions (21.3% vs
+  24.0%). The earlier gap in wrong actions (42.7% vs 18.7%) compared the v2
+  full system with a bare LLM on the original step; with v3 on both sides it
+  is gone.
+- **Dev favors the full system somewhat:** v3 was designed on dev with the
+  full config. On the rollback set, which was not used to tune anything, the
+  direction holds for key actions (+0.080) and fully correct plans (+10.4
+  points) but is not significant with 16 incidents; it is clear where the
+  deploy is the cause (+0.156, p = 0.031).
+- **Where the deploy is a distractor, the bare LLM more often includes the
+  first key action** (the real fix): 83.3% vs 54.2% of runs (p = 0.062). With
+  runbooks in context the full system more often leads with something else.
+  This is the next thing to look at.
+- Top-1 still ties, and the bare LLM is about 40% faster at a third of the
+  cost. Evidence precision is higher for the bare LLM on dev (87.8% vs
+  80.3%, micro-averaged, not paired); not investigated yet.
+
 ## Limitations
 
 - The rollback held-out set is 16 incidents aimed at one failure, drafted by
@@ -387,6 +447,7 @@ All in `data/eval/remediation/`:
 | `results/diagnosis_after_v5_dev.jsonl`, `results/case_after_v5.jsonl` | v5 (not adopted) | v5 experiment commit |
 | `results/diagnosis_after_v3_gpt4o_dev.jsonl`, `results/case_after_v3_gpt4o.jsonl`, `results/heldout_v3_gpt4o.jsonl` | v3 prompt, gpt-4o remediation (not adopted) | `MODEL_REMEDIATION` commit |
 | `results/diagnosis_after_v3_dev_discarded_usage_limit.jsonl` | 4 v3 dev runs that hit the API usage limit (set aside, rerun) | v3 commit |
+| `results/diagnosis_bare_v3_dev.jsonl`, `results/heldout_bare_v3.jsonl` | bare LLM with the v3 step (no retrieval or graph) | `c25222f` |
 | `results/summary_*.json` | the comparisons above, written by `scripts/eval_remediation_report.py --json` | |
 
 Each results file's `_meta.code_fingerprint` matches the code of the commit
