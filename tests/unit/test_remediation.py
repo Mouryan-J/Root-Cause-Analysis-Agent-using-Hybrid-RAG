@@ -200,6 +200,7 @@ def test_system_prompt_states_the_adaptation_rules():
     assert "Never roll back or revert a change that only another cause blames, even a confirmed one" in text
     assert "Do not act on the less likely causes" in text
     assert "never guess a version number" in text
+    assert "At least one of the last steps must prevent this cause from coming back" in text
     assert "never copy an example name or value" in text
     assert "Never recommend setting something to the value it already has" in text
     assert "side effect" in text
