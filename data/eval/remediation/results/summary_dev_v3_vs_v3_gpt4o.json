@@ -1,0 +1,247 @@
+{
+  "before_file": "data/eval/remediation/results/diagnosis_after_v3_dev.jsonl",
+  "after_file": "data/eval/remediation/results/diagnosis_after_v3_gpt4o_dev.jsonl",
+  "config": "full",
+  "split": "dev",
+  "kind": null,
+  "before_meta": [
+    {
+      "timestamp": "2026-11-29T09:56:08+00:00",
+      "git_commit": "c8be665ff906f95467a8de62145990ca56d1e32b",
+      "git_dirty": true,
+      "code_fingerprint": "fc1f9206f580e8512dc032329c85ff27e1dd3af719d920fcd31f1622e3ce481c",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "dev",
+      "n_incidents": 25,
+      "vectors_on": true,
+      "already_done": 0,
+      "to_run": 75,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/phase2/diagnosis_incidents.jsonl",
+      "incidents_sha256": "a4e11a1376630351427882165255912a21bdf7f5e8db232fff5352fc666cb303"
+    },
+    {
+      "timestamp": "2026-11-29T19:39:01+00:00",
+      "git_commit": "c8be665ff906f95467a8de62145990ca56d1e32b",
+      "git_dirty": true,
+      "code_fingerprint": "fc1f9206f580e8512dc032329c85ff27e1dd3af719d920fcd31f1622e3ce481c",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "dev",
+      "n_incidents": 25,
+      "vectors_on": true,
+      "already_done": 71,
+      "to_run": 4,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/phase2/diagnosis_incidents.jsonl",
+      "incidents_sha256": "a4e11a1376630351427882165255912a21bdf7f5e8db232fff5352fc666cb303"
+    }
+  ],
+  "after_meta": [
+    {
+      "timestamp": "2026-11-29T20:40:30+00:00",
+      "git_commit": "8a5a9439d699f175fd9e9ce2fff236d89513853c",
+      "git_dirty": true,
+      "code_fingerprint": "1667bada4993243156680c9fb2427a695f88d5891c71984df51810fb475e95b2",
+      "kind": "diagnosis",
+      "model": "claude-haiku-5-5",
+      "configs": [
+        "full"
+      ],
+      "runs": 3,
+      "split": "dev",
+      "n_incidents": 25,
+      "vectors_on": true,
+      "already_done": 0,
+      "to_run": 75,
+      "retrieval_experiment": "current",
+      "retriever_settings": {
+        "rerank_doc_chars": null,
+        "min_rerank_score": 0.0,
+        "tokenizer": "words",
+        "index_unit": "document",
+        "candidate_pool": 12,
+        "vector_depth": null,
+        "runbook_quota": [
+          8,
+          4
+        ],
+        "cutoff": "adaptive",
+        "vector_store": "pgvector"
+      },
+      "incidents_file": "data/eval/phase2/diagnosis_incidents.jsonl",
+      "remediation_model": "gpt-4o",
+      "incidents_sha256": "a4e11a1376630351427882165255912a21bdf7f5e8db232fff5352fc666cb303"
+    }
+  ],
+  "comparison": {
+    "n_runs": {
+      "before": 75,
+      "after": 75
+    },
+    "error_runs": {
+      "before": 0,
+      "after": 0
+    },
+    "evidence_precision": {
+      "before": 0.8026,
+      "after": 0.8245
+    },
+    "metrics": {
+      "top1": {
+        "before": 1.0,
+        "after": 0.9867,
+        "n_paired_incidents": 25,
+        "diff": -0.0133,
+        "diff_ci95": [
+          -0.04,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 1
+      },
+      "top3": {
+        "before": 1.0,
+        "after": 0.9867,
+        "n_paired_incidents": 25,
+        "diff": -0.0133,
+        "diff_ci95": [
+          -0.04,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 1
+      },
+      "remediation_correct": {
+        "before": 0.24,
+        "after": 0.2933,
+        "n_paired_incidents": 25,
+        "diff": 0.0533,
+        "diff_ci95": [
+          -0.0667,
+          0.1733
+        ],
+        "p_sign_flip": 0.5048,
+        "incidents_up": 7,
+        "incidents_down": 4
+      },
+      "remediation_correct_or_partial": {
+        "before": 0.96,
+        "after": 0.96,
+        "n_paired_incidents": 25,
+        "diff": 0.0,
+        "diff_ci95": [
+          -0.04,
+          0.04
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 1,
+        "incidents_down": 1
+      },
+      "key_actions_covered": {
+        "before": 0.6511,
+        "after": 0.7111,
+        "n_paired_incidents": 25,
+        "diff": 0.06,
+        "diff_ci95": [
+          -0.0111,
+          0.1333
+        ],
+        "p_sign_flip": 0.1359,
+        "incidents_up": 13,
+        "incidents_down": 5
+      },
+      "first_key_action_covered": {
+        "before": 0.7867,
+        "after": 0.8133,
+        "n_paired_incidents": 25,
+        "diff": 0.0267,
+        "diff_ci95": [
+          -0.0667,
+          0.12
+        ],
+        "p_sign_flip": 0.8111,
+        "incidents_up": 3,
+        "incidents_down": 2
+      },
+      "runs_with_wrong_action": {
+        "before": 0.2133,
+        "after": 0.1467,
+        "n_paired_incidents": 25,
+        "diff": -0.0667,
+        "diff_ci95": [
+          -0.16,
+          0.0267
+        ],
+        "p_sign_flip": 0.2747,
+        "incidents_up": 2,
+        "incidents_down": 5
+      },
+      "runs_with_wrong_rollback": {
+        "before": 0.0,
+        "after": 0.0,
+        "n_paired_incidents": 25,
+        "diff": 0.0,
+        "diff_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 0
+      },
+      "runs_rolling_back_to_unknown_version": {
+        "before": 0.0,
+        "after": 0.0,
+        "n_paired_incidents": 25,
+        "diff": 0.0,
+        "diff_ci95": [
+          0.0,
+          0.0
+        ],
+        "p_sign_flip": 1.0,
+        "incidents_up": 0,
+        "incidents_down": 0
+      }
+    }
+  }
+}

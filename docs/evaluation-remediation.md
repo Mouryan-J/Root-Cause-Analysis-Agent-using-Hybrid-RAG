@@ -319,6 +319,36 @@ displaced a fix step), correct 24.0% both, runs with a wrong action 21.3% ->
 its own commit and reverted. After v4 and v5, prompt changes on gpt-4o-mini
 had stopped raising key-action coverage (about 0.65 on dev).
 
+## gpt-4o for the remediation step (not adopted)
+
+Same v3 prompt, remediation model gpt-4o (`gpt-4o-2024-08-06`) through the new
+`MODEL_REMEDIATION` setting (empty by default, meaning `MODEL_AGENTS`, so
+production stays on gpt-4o-mini); triage and the RCA model unchanged, and the
+judge stays on a different provider (Claude Haiku 5.5). gpt-4o is priced at
+$2.50 / $10 per million input / output tokens in `pricing.py`.
+
+| | gpt-4o-mini (v3) | gpt-4o | Difference |
+|---|---|---|---|
+| **Dev** (25 x 3; `summary_dev_v3_vs_v3_gpt4o.json`): key actions covered | 0.651 | 0.711 | +0.060 [-0.011, +0.133], p = 0.14, +13/-5 |
+| Dev: 3rd key action covered | 49% | 61% | |
+| Dev: runs with a wrong action | 21.3% | 14.7% | -6.7 pts [-16.0, +2.7], p = 0.28 |
+| Dev: remediation correct | 24.0% | 29.3% | +5.3 pts, p = 0.51 |
+| **Held-out** (16 x 3, once; `summary_heldout_v3_vs_v3_gpt4o*.json`): key actions covered | 0.568 | 0.582 | +0.014 [-0.097, +0.118], p = 0.86 |
+| Held-out: runs with a wrong action | 25.0% | 29.2% | +4.2 pts, p = 0.81 |
+| Held-out: runs with a wrong rollback | 12.5% | 14.6% | +2.1 pts, p = 1.0 |
+| Held-out, deploy is a distractor: key actions covered | 0.479 | 0.653 | +0.174 [+0.111, +0.236], p = 0.016 |
+| Held-out, deploy is the cause: key actions covered | 0.656 | 0.510 | -0.146 [-0.292, -0.014], p = 0.16 |
+| Held-out, deploy is the cause: correct rollback present | 100% | 100% | |
+| Cost per analysis (system) | $0.0038 | $0.0127 (dev) / $0.0150 (held-out) | about 3.4-4x |
+
+The dev gain was in the right direction on every metric but not significant,
+so the decision rule was one independent check on the held-out set (not used
+to tune this change), adopting gpt-4o only if the gain held there. It did not:
+gpt-4o did better where the deploy is a distractor and worse on the other
+key actions where the deploy is the cause, netting to no change, at 3-4x the
+cost. Not adopted. The setting stays, off by default, so a model can be
+compared again without code changes.
+
 ## Limitations
 
 - The rollback held-out set is 16 incidents aimed at one failure, drafted by
@@ -355,6 +385,7 @@ All in `data/eval/remediation/`:
 | `results/diagnosis_after_v3_dev.jsonl`, `results/case_after_v3.jsonl`, `results/heldout_v3.jsonl` | v3 | v3 commit |
 | `results/diagnosis_after_v4_dev.jsonl`, `results/case_after_v4.jsonl` | v4 (not adopted) | v4 experiment commit |
 | `results/diagnosis_after_v5_dev.jsonl`, `results/case_after_v5.jsonl` | v5 (not adopted) | v5 experiment commit |
+| `results/diagnosis_after_v3_gpt4o_dev.jsonl`, `results/case_after_v3_gpt4o.jsonl`, `results/heldout_v3_gpt4o.jsonl` | v3 prompt, gpt-4o remediation (not adopted) | `MODEL_REMEDIATION` commit |
 | `results/diagnosis_after_v3_dev_discarded_usage_limit.jsonl` | 4 v3 dev runs that hit the API usage limit (set aside, rerun) | v3 commit |
 | `results/summary_*.json` | the comparisons above, written by `scripts/eval_remediation_report.py --json` | |
 
