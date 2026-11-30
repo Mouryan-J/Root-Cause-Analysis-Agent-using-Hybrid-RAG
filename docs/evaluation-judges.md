@@ -3,8 +3,9 @@
 The diagnosis eval (`scripts/eval_diagnosis.py`) uses two LLM judges. Each runs
 on a different provider from the model whose output it grades, so no model
 grades its own work. Both prompts are published here so every decision can be
-audited, and 20% of decisions are hand-checked with
-`scripts/eval_review_sheet.py`.
+audited. A seeded 20% of decisions (360) is set aside for a human check with
+`scripts/eval_review_sheet.py`; a blind 60-row subset is checked first (see
+[Hand-check](#hand-check)).
 
 | Judge | Grades | Judge model | Author of what is graded |
 |---|---|---|---|
@@ -76,6 +77,42 @@ given, and a short reasoning that quotes the plan step behind each decision.
 1. {remediation step}
 ...
 ```
+
+## Hand-check
+
+`data/eval/phase2/review/judge_review_blind.csv` holds 60 decisions (30
+root-cause, 30 remediation) drawn with a fixed seed from the 360-row sample,
+covering 33 incidents, both RCA models and all three configs. It shows only
+what the judge was asked to grade, not the judge's answer, so the reviewer is
+not anchored by it. Do not open `judge_review_sample.csv` (which has the
+judge's answers) until the blind sheet is done.
+
+For each row, write `human_verdict` (and, for borderline calls, a reason in
+`human_notes`):
+
+- **`rca_top1`**: `to_grade` is the system's top hypothesis; `options` lists
+  the candidate causes as `id: description`. Enter the id of the candidate
+  whose mechanism the hypothesis describes, or `none`. Judge the mechanism,
+  not the wording. Which candidate is the true cause is not shown, and does
+  not matter here.
+- **`remediation`**: `to_grade` is the plan; `options` lists the KEY actions
+  (a correct fix needs all of them) and the WRONG actions. A key action is
+  covered if a step does it or something with the same effect; a vaguer step
+  ("investigate the database") does not count. A wrong action counts only if a
+  step recommends doing it, not if it is mentioned to rule it out. Then enter:
+  `correct` (every key action, no wrong action), `partial` (at least one key
+  action, but one is missing or a wrong action is also recommended) or
+  `incorrect` (no key action).
+
+Save as CSV UTF-8, then report agreement (with a 95% interval and every
+disagreement listed):
+
+```
+uv run python scripts/eval_review_sheet.py agree --blind
+```
+
+The blind sheet is regenerated with `eval_review_sheet.py blind`, which refuses
+to overwrite a sheet that already has answers.
 
 ## Known limits
 
