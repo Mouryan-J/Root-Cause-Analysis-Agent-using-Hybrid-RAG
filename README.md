@@ -112,6 +112,10 @@ All past incidents are browsable in the history view.
 
 ## Architecture
 
+![RootCause architecture: visitors reach CloudFront over HTTPS; CloudFront forwards to one EC2 server running the Next.js frontend, the FastAPI API, the LangGraph worker and PostgreSQL with pgvector; the worker calls Anthropic, OpenAI, Cohere, Langfuse and optionally Neo4j; GitHub Actions deploys through an OIDC-scoped IAM role to ECR, S3 and Systems Manager](docs/architecture.png)
+
+The diagram is code ([`docs/architecture.py`](docs/architecture.py), using the `diagrams` library); re-render it when the setup changes. Inside the API and the worker:
+
 ```mermaid
 flowchart TD
     User(["👤 User\nNext.js frontend"])
@@ -154,8 +158,6 @@ flowchart TD
     User -- "GET /incidents/:id (polls progress)" --> GW
     GW -- "read" --> PG
 ```
-
-The older `docs/architecture.svg` predates Phase 4 (it still shows Redis and Qdrant) and will be redrawn with the Phase 6 write-up.
 
 ---
 
