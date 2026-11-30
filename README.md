@@ -2,14 +2,13 @@
 
 [![CI](https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG/actions/workflows/ci.yml/badge.svg)](https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
-[![Deploy](https://img.shields.io/badge/backend-render-46E3B7.svg)](https://rootcause-api.onrender.com)
-[![Frontend](https://img.shields.io/badge/frontend-vercel-black.svg)](https://root-cause-psi.vercel.app)
+[![Deploy to AWS](https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG/actions/workflows/deploy.yml/badge.svg)](https://github.com/Mouryan-J/Root-Cause-Analysis-Agent-using-Hybrid-RAG/actions/workflows/deploy.yml)
 
 **Autonomous Incident RCA & Response Copilot**
 
 A multi-agent AI system that investigates production incidents and produces ranked root cause hypotheses with evidence, automatically.
 
-**Live demo:** https://root-cause-psi.vercel.app
+**Live demo:** https://d12kg3nspxok7d.cloudfront.net (AWS, behind CloudFront). Anyone can run a few analyses a day, or open a sample incident. The server is sometimes stopped to save cost; if the link does not load, it is paused.
 
 ---
 
