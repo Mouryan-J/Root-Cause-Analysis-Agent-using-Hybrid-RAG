@@ -1,86 +1,81 @@
 # AI_CONTEXT.md — RootCause
 
-> Read this file first. It tells you what exists, what is stubbed, and what is next.
+> Read this first. It says what exists, how it fits together, and where the
+> evidence for each decision lives. The README has the full picture.
 
 ## Project
-Autonomous Incident RCA and Response Copilot.  
-Multi-agent AI system (LangGraph) + Hybrid RAG (Qdrant) + FastAPI backend + Next.js frontend.
+Incident root-cause analysis and response copilot: a LangGraph pipeline
+(triage → hybrid RAG retrieval → Claude RCA → remediation) behind a FastAPI API,
+a Postgres job queue with a separate worker, and a Next.js frontend. Runs as a
+public demo on AWS.
 
-## Current Phase
-**Phase 11 — Deployment (Render + Vercel) — COMPLETE**  
-Next: Phase 12 — Tests (pytest)
+## Status
+Rebuilt phase by phase in November 2026: bug fixes, a new evaluation (held-out
+test split), retrieval improvements, the worker and product features, the AWS
+deployment, and a remediation step that fits the incident. Current work: the
+write-up (README, diagram, demo).
 
-## What exists and works
-| Path | Status | Notes |
-|------|--------|-------|
-| `pyproject.toml` | DONE | All deps declared, ruff + pytest configured |
-| `src/rootcause/core/config.py` | DONE | pydantic-settings, loads .env |
-| `src/rootcause/core/logging.py` | DONE | structlog, JSON in prod, pretty in dev |
-| `src/rootcause/core/telemetry.py` | DONE — Phase 9 | OTel init, FastAPI instrumentation, Langfuse callback factory |
-| `src/rootcause/core/security.py` | DONE — Phase 10 | require_api_key FastAPI dependency (disabled when API_SECRET_KEY is empty) |
-| `src/rootcause/main.py` | DONE | uvicorn entry point, creates app |
-| `src/rootcause/api/app.py` | DONE | FastAPI factory, CORS + request-ID + logging middleware |
-| `src/rootcause/api/routes/health.py` | DONE | GET /health |
-| `src/rootcause/api/routes/incidents.py` | DONE | POST /incidents/analyze, GET /incidents/{id} |
-| `src/rootcause/api/schemas/health.py` | DONE | HealthResponse |
-| `src/rootcause/api/schemas/incident.py` | DONE | IncidentRequest, IncidentResponse, AnalysisResult, RootCause, Severity |
-| `docs/decisions/` | DONE | 4 ADRs from Phase 2 |
-| `.env.example` | DONE | Template with all required keys |
-| `.gitignore` | DONE | Python, Node, secrets, data/raw |
+## Layout
+| Path | What |
+|------|------|
+| `src/rootcause/api/` | FastAPI app. Routes: `/incidents` (analyze, list, quota, result, featured, feedback), `/samples`, `/documents/{id}`, `/graph/{service}`, `/health`. Public mode (visitor limits, CloudFront origin check) and the owner API key |
+| `src/rootcause/jobs/` | Postgres job queue (`FOR UPDATE SKIP LOCKED`, leases, retries with backoff) and the worker loop; run with `python -m rootcause.worker` |
+| `src/rootcause/agents/` | The LangGraph pipeline: triage, retrieval, rca, remediation, log excerpts; entry point `run_analysis` |
+| `src/rootcause/rag/` | Hybrid retriever: BM25 + pgvector fused with RRF, Cohere rerank, runbook quota, adaptive cut; corpus loader |
+| `src/rootcause/db/` | Postgres (incidents, analysis_jobs, feedback, vectors) and the Neo4j client (optional service graph) |
+| `src/rootcause/core/` | Settings, logging, API-key and public-mode security, telemetry (OpenTelemetry, Langfuse) |
+| `src/rootcause/evaluation/` | Eval datasets, metrics (bootstrap intervals, sign-flip tests), judges, pricing, run metadata |
+| `scripts/` | Eval runners and reports (`eval_retrieval.py`, `eval_diagnosis.py`, `eval_report.py`, `eval_remediation_report.py`), `seed_graph.py`, `fetch_postmortems.py`; `scripts/aws/` has the PowerShell operations scripts |
+| `data/` | 25 runbooks, 227 postmortems, sample incidents, eval datasets and raw results |
+| `frontend/` | Next.js app; forwards `/api/*` to the API, so the browser only talks to the frontend |
+| `infra/terraform/`, `infra/server/` | AWS infrastructure, and the server's Compose stack with its deploy, backup and restore scripts |
+| `tests/` | Unit and integration tests; the integration tests need a real Postgres with pgvector (`TEST_DATABASE_URL`) |
+| `.github/workflows/` | `ci.yml` (tests and lint on every push and PR), `deploy.yml` (manual Deploy to AWS through OIDC) |
+| `docs/` | Evaluation write-ups (`evaluation-phase2.md`, `-phase3.md`, `-remediation.md`, `-judges.md`), `deploy-aws.md`, ADRs in `decisions/`, the architecture diagram (`architecture.py` → `architecture.png`) |
 
-## What is stubbed (directory exists, code not yet written)
-| Path | Will contain |
-|------|-------------|
-| `src/rootcause/api/` | DONE — Phase 4 |
-| `src/rootcause/agents/` | DONE — Phase 6 (graph, triage, retrieval, rca, remediation) |
-| `src/rootcause/rag/` | DONE — Phase 6 (loader, hybrid retriever: BM25+Qdrant+RRF+Cohere) |
-| `src/rootcause/db/` | DONE — Phase 7 (postgres, redis, qdrant, neo4j clients + Incident model) |
-| `tests/` | pytest tests — Phase 12 |
-| `data/runbooks/` | DONE — 25 markdown runbooks (RB-001 to RB-025) |
-| `data/postmortems/` | DONE — 227 real postmortems from danluu/post-mortems (PM-001 to PM-227), 5 categories |
-| `data/eval/` | DONE — retrieval_eval.jsonl, 50 queries mapped to expected runbooks, 3 difficulty levels |
-| `scripts/fetch_postmortems.py` | DONE — fetches and parses danluu/post-mortems README into normalized markdown |
-| `scripts/build_eval.py` | DONE — generates the eval JSONL from hardcoded ground-truth query→runbook mappings |
-| `frontend/` | DONE — Phase 8 (Next.js 16, React 19, Tailwind 4, incident form + live results poller) |
-| `.github/workflows/` | CI/CD — Phase 13 |
-| `docker-compose.yml` | DONE — Phase 7 (postgres, redis, qdrant, neo4j, api) |
-| `Dockerfile` | DONE — Phase 11 (added data/ copy) |
-| `render.yaml` | DONE — Phase 11 (Render Blueprint: web + managed postgres + redis) |
-| `frontend/vercel.json` | DONE — Phase 11 |
+Earlier benchmarks and their scripts (`run_rca_eval.py`, `judge.py` and others)
+are kept as history; see `docs/evaluation.md`.
 
-## Architecture decisions (do not revisit)
-- Star topology: workers never talk to each other, all via coordinator
-- 2 databases: PostgreSQL (records, the job queue, and vectors via pgvector) and Neo4j (graph). Redis and Qdrant were removed in Phase 4 of the restart; the analysis runs in a separate worker (python -m rootcause.worker)
-- Model routing: gpt-4o-mini for agents, claude-haiku-5-5 for RCA synthesis
-- Hybrid RAG: BM25 + dense vectors fused with RRF, then Cohere reranker
+## Pipeline
+```
+POST /incidents/analyze (the browser calls /api/incidents/analyze)
+  → the API saves the incident and a job in one transaction, returns 202
+worker claims the job (SKIP LOCKED lease, renewed while it runs) → run_analysis():
+  triage (gpt-4o-mini)
+  → retrieval (BM25 + pgvector, RRF, Cohere rerank, adaptive cut)
+  → rca (Claude Haiku 5.5; Neo4j dependency graph when configured)
+  → remediation (gpt-4o-mini)
+  progress is stored per step; GET /incidents/{id} polls it
+```
+LLM steps fall back gracefully when an API key is missing or a call fails.
+
+## Decisions (evidence in docs/)
+- Postgres holds records, the job queue and the vectors (pgvector). Redis and
+  Qdrant were removed; pgvector returned the same rankings as Qdrant on 126 of
+  126 dev queries.
+- Models: gpt-4o-mini for triage and remediation (`MODEL_AGENTS`,
+  `MODEL_REMEDIATION`), Claude Haiku 5.5 for RCA (`MODEL_RCA`), chosen by the
+  Phase 2 comparison. gpt-4o for remediation was measured and not adopted.
+- Retrieval settings come from the Phase 3 experiments. Change them only with
+  a measurement on the dev split, and run the test split once.
+- Every published metric comes from a committed raw result file.
 
 ## Environment
-- Python 3.12, managed by uv
-- Virtual env at `.venv/` (not committed)
-- `.env` must be created from `.env.example` (not committed)
-- Windows development, Render + Vercel deployment
+- Python 3.12 with uv (`.venv/` is not committed); Node for the frontend.
+- `.env` is created from `.env.example` and never committed.
+- Local: `docker compose up` runs Postgres with pgvector, Neo4j, the API, the
+  worker and the frontend.
+- Production: AWS, see `docs/deploy-aws.md`. One EC2 server behind
+  CloudFront, defined in Terraform; secrets in Parameter Store; deploys from
+  GitHub Actions (OIDC) or `scripts/aws/deploy.ps1`.
+- Development is on Windows; the `scripts/aws` scripts run in Windows
+  PowerShell 5.1.
 
-## Key import paths
+## Key imports
 ```python
 from rootcause.core.config import get_settings
-from rootcause.core.logging import get_logger, configure_logging
 from rootcause.api.app import create_app
-from rootcause.api.schemas import IncidentRequest, AnalysisResult, AnalysisStatus
-from rootcause.agents import run_analysis          # Phase 6
-from rootcause.rag import get_retriever            # Phase 6
+from rootcause.agents import run_analysis
+from rootcause.rag import get_retriever
+from rootcause.jobs import queue
 ```
-
-## Agent pipeline (Phase 6)
-Star topology — coordinator routes to each worker in sequence, workers never communicate directly.
-
-```
-POST /incidents/analyze
-  → BackgroundTask: run_analysis()
-      → coordinator → triage (gpt-4o-mini) → coordinator
-      → coordinator → retrieval (BM25+Qdrant+RRF+Cohere) → coordinator
-      → coordinator → rca (claude-haiku-5-5) → coordinator
-      → coordinator → remediation (gpt-4o-mini) → coordinator → END
-  → GET /incidents/{id} polls AnalysisResult
-```
-
-All LLM nodes fall back gracefully if API keys are absent.
