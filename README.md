@@ -10,6 +10,14 @@ A multi-agent AI system that investigates production incidents and produces rank
 
 **Live demo:** https://d12kg3nspxok7d.cloudfront.net (AWS, behind CloudFront). Anyone can run a few analyses a day, or open a sample incident. The server is sometimes stopped to save cost; if the link does not load, it is paused.
 
+From the live demo, the sample "Payment latency after a cache failover" (analysed in 21 seconds):
+
+| Start from a sample, or paste an incident and its logs | Each step reports its progress while the analysis runs |
+|---|---|
+| ![The incident form with four sample incidents and the payment latency sample loaded](docs/screenshots/home.jpg) | ![The results page while running: triage in progress, retrieval, root cause analysis and remediation pending](docs/screenshots/live-progress.jpg) |
+| **Ranked root causes, each with a confidence and the evidence behind it** | **Contributing factors and remediation steps, with feedback buttons** |
+| ![Two ranked root causes at 90% and 70%: a cache failover to a smaller node causing evictions and three times the database load, with each claim linked to a log line or metric](docs/screenshots/root-causes.jpg) | ![Five contributing factors and eight remediation steps, the first restoring the cache's 4 GB memory limit](docs/screenshots/fix-plan.jpg) |
+
 ---
 
 ## Features
