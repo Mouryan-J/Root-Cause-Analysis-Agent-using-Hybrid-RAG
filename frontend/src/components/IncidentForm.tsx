@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { getQuota, listSamples, PUBLIC_MODE, submitIncident } from '@/lib/api'
+import { localDateTimeValue } from '@/lib/datetime'
+import { useIsClient } from '@/components/ApiKeyGate'
 import type { Quota, SampleIncident, Severity } from '@/types/incident'
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low']
@@ -41,10 +43,15 @@ export default function IncidentForm() {
     description: '',
     service: '',
     severity: 'high' as Severity,
-    started_at: new Date().toISOString().slice(0, 16),
+    started_at: '',
     logs: '',
     metrics: '',
   })
+
+  // "Started at" defaults to now in the browser's time zone. The server renders
+  // in UTC, so the default is only filled in once the form runs in the browser.
+  const isClient = useIsClient()
+  const startedAt = form.started_at || (isClient ? localDateTimeValue() : '')
 
   useEffect(() => {
     listSamples().then(setSamples).catch(() => setSamples([]))
@@ -104,7 +111,7 @@ export default function IncidentForm() {
         description: form.description,
         service: form.service,
         severity: form.severity,
-        started_at: new Date(form.started_at).toISOString(),
+        started_at: new Date(startedAt).toISOString(),
         logs: form.logs || undefined,
         metrics,
       })
@@ -170,7 +177,7 @@ export default function IncidentForm() {
 
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-gray-300 mb-1.5">Started at</label>
-          <input type="datetime-local" required value={form.started_at} onChange={set('started_at')} className={INPUT} />
+          <input type="datetime-local" required value={startedAt} onChange={set('started_at')} className={INPUT} />
         </div>
 
         <div className="sm:col-span-2">
